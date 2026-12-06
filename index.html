@@ -74,6 +74,26 @@
   .legend i { width: 20px; height: 20px; border-radius: 5px; flex: none; border: 2px solid rgba(255,255,255,.6); }
   .row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
   #clear-stars { font-size: 54px; letter-spacing: 6px; }
+  /* 수학 퀴즈 */
+  .mrow { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 10px; }
+  .mopt { font-size: clamp(16px, 4vw, 20px); padding: 10px 16px; border-radius: 14px; background: rgba(255,255,255,.18); }
+  .mopt.sel { background: linear-gradient(#ffb703, #fb8500); outline: 3px solid #ffd23f; }
+  .quiz { max-width: 620px; display: flex; flex-direction: column; gap: 14px; align-items: center; }
+  #quiz-head { font-size: clamp(18px, 4vw, 24px); color: #ffd23f; font-weight: bold; }
+  #quiz-q { font-size: clamp(26px, 7vw, 46px); font-weight: bold; line-height: 1.3; }
+  #quiz-pic { font-size: clamp(26px, 7vw, 40px); line-height: 1.3; word-break: break-all; }
+  #quiz-pic:empty { display: none; }
+  #quiz-ch { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; }
+  .qbtn { font-size: clamp(24px, 6.5vw, 40px); padding: 14px 8px; border-radius: 18px; background: linear-gradient(#3a86ff, #2459c7);
+    box-shadow: 0 5px 0 #173a85; position: relative; min-height: 72px; }
+  .qbtn:active { transform: translateY(3px); }
+  .qbtn small { position: absolute; left: 10px; top: 6px; font-size: 13px; opacity: .7; }
+  .qbtn.no { background: #555; box-shadow: 0 5px 0 #333; opacity: .55; }
+  .qbtn.yes { background: linear-gradient(#38b000, #217a00); box-shadow: 0 5px 0 #145200; }
+  #quiz-msg { font-size: clamp(18px, 4.5vw, 24px); min-height: 30px; color: #ffd23f; font-weight: bold; }
+  .fr { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; line-height: 1.05; font-size: .8em; margin: 0 .1em; }
+  .fr i { font-style: normal; padding: 0 .15em; }
+  .fr i + i { border-top: .08em solid currentColor; }
   #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 12px;
     font-size: 24px; background: #0b1a4a; z-index: 50; text-align: center; padding: 20px; }
 </style>
@@ -88,7 +108,7 @@
   <h1>시우의<br><span>우주 점프맵</span></h1>
   <p class="sub">빙글빙글 탑을 올라가서 로켓 타고 우주로! 🚀</p>
   <button class="big" id="btn-start">시작하기</button>
-  <button class="small" id="btn-sound">🔊 소리 켜짐</button>
+  <div class="row"><button class="small" id="btn-sound">🔊 소리 켜짐</button><button class="small btn-music">🎵 음악 켜짐</button></div>
 </div>
 
 <div id="scr-char" class="screen">
@@ -100,6 +120,15 @@
 
 <div id="scr-mode" class="screen">
   <h2>모드를 골라요</h2>
+  <div class="panel" style="max-width:640px">
+    <b>🧮 수학 퀴즈</b> <small style="opacity:.9">— 10칸(체크포인트)마다 문제를 맞혀야 계속 갈 수 있어요</small>
+    <div class="mrow">
+      <button class="mopt" data-math="off">끄기</button>
+      <button class="mopt" data-math="k6">🧸 6살 (유치원)</button>
+      <button class="mopt" data-math="g4">🎒 초등 4학년</button>
+    </div>
+  </div>
+  <p class="sub" style="font-size:16px">수학 퀴즈를 고른 다음, 아래에서 모드를 눌러요</p>
   <div class="cards">
     <button class="card easy" data-mode="easy"><span class="ico">🟢</span><b>이지 모드</b>
       <small>방향은 자동으로!<br>스페이스(점프 버튼)로<br>타이밍만 맞춰서 점프</small></button>
@@ -134,6 +163,18 @@
     <button class="big" id="btn-continue">계속하기</button>
     <button class="back" id="btn-quit">스테이지 선택으로</button>
   </div>
+  <div class="row"><button class="small btn-music">🎵 음악 켜짐</button></div>
+</div>
+
+<div id="scr-quiz" class="screen">
+  <div class="panel quiz">
+    <div id="quiz-head">🧮 수학 퀴즈</div>
+    <div id="quiz-q"></div>
+    <div id="quiz-pic"></div>
+    <div id="quiz-ch"></div>
+    <div id="quiz-msg"></div>
+  </div>
+  <button class="back" id="btn-quiz-quit">스테이지 선택으로</button>
 </div>
 
 <div id="scr-clear" class="screen">
@@ -227,11 +268,12 @@ const LEGEND = [
   ['#ffffff', '❄️ 눈', '모든 발판이 미끄러워요'],
   ['#e53935', '🐦 새', '부딪히면 떨어져요'],
   ['#ff80ab', '✨ 이중 점프', '공중에서 한 번 더 점프!'],
+  ['#ffb703', '🧮 수학 퀴즈', '체크포인트에서 문제를 맞혀요'],
 ];
 
 // ================= 저장 =================
 const SKEY = 'siwoo_jumpmap_v1';
-const save = { unlocked: 1, best: {}, resume: null, char: 0, mode: 'easy', sound: true };
+const save = { unlocked: 1, best: {}, resume: null, char: 0, mode: 'easy', sound: true, music: true, math: 'off' };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) {}
 function persist() { try { localStorage.setItem(SKEY, JSON.stringify(save)); } catch (e) {} }
 
@@ -257,7 +299,77 @@ const SFX = {
   clear: () => { [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, i) => tone(f, f, 0.2, 'square', 0.05, i * 0.13)); },
   rocket: () => tone(90, 40, 2.5, 'sawtooth', 0.07),
   click: () => tone(700, 900, 0.06, 'square', 0.04),
+  wrong: () => { tone(330, 300, 0.15, 'square', 0.05); tone(250, 200, 0.25, 'square', 0.05, 0.15); },
+  right: () => { [784, 988, 1175, 1568].forEach((f, i) => tone(f, f, 0.12, 'triangle', 0.08, i * 0.07)); },
 };
+
+// ================= 배경음악 (직접 만든 곡, 소리 파일 없이 합성) =================
+// 한 곡 = 4마디 x 8칸(8분음표) = 32칸. 숫자는 피아노 건반 번호(60 = 가운데 도), null = 쉼
+const SONGS = {
+  menu: { bpm: 92, lead: 'triangle', lv: 0.07, drums: false, arp: false, pad: false,
+    chords: [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60]],
+    mel: [72, null, null, 76, 79, null, 76, null,  74, null, null, 71, 74, null, null, null,
+          72, null, null, 76, 81, null, 79, null,  77, null, 76, null, 74, null, null, null] },
+  play: { bpm: 136, lead: 'square', lv: 0.032, drums: true, arp: true, pad: false,
+    chords: [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]],
+    mel: [72, 74, 76, 79, 76, null, 74, 72,  69, 72, 76, null, 74, 72, 69, null,
+          65, 69, 72, 77, 76, 74, 72, null,  71, 74, 79, null, 77, 76, 74, 71] },
+  space: { bpm: 100, lead: 'sine', lv: 0.07, drums: false, arp: true, pad: true,
+    chords: [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]],
+    mel: [81, null, 76, null, 72, null, 76, null,  77, null, 72, null, 69, null, 72, null,
+          79, null, 76, null, 72, null, 67, null,  74, null, 71, null, 67, null, null, null] },
+};
+const midiHz = n => 440 * Math.pow(2, (n - 69) / 12);
+const Music = {
+  cur: null, step: 0, next: 0, out: null, noiseBuf: null, timer: 0,
+  set(name) { if (this.cur === name) return; this.cur = name; this.step = 0; this.next = 0; if (!this.timer) this.timer = setInterval(() => this.tick(), 50); },
+  vol(v) { if (this.out) this.out.gain.setTargetAtTime(v, actx.currentTime, 0.2); this.want = v; },
+  tick() {
+    if (!save.music || !this.cur || !actx || actx.state !== 'running') return;
+    const a = actx;
+    if (!this.out) { this.out = a.createGain(); this.out.gain.value = this.want ?? 1; this.out.connect(a.destination); }
+    const S = SONGS[this.cur], sl = 60 / S.bpm / 2;
+    if (this.next < a.currentTime) this.next = a.currentTime + 0.05;
+    while (this.next < a.currentTime + 0.25) { this.play(S, this.step % 32, this.next, sl); this.next += sl; this.step++; }
+  },
+  note(f, t, dur, type, vol) {
+    const a = actx, o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.out); o.start(t); o.stop(t + dur + 0.05);
+  },
+  noise(t, dur, vol) {
+    const a = actx;
+    if (!this.noiseBuf) { const n = a.sampleRate * 0.2, b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; this.noiseBuf = b; }
+    const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    s.buffer = this.noiseBuf; f.type = 'highpass'; f.frequency.value = 6000;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(this.out); s.start(t); s.stop(t + dur + 0.02);
+  },
+  play(S, i, t, sl) {
+    const ch = S.chords[i >> 3];
+    // 멜로디: 다음 칸이 쉼이면 길게
+    const m = S.mel[i];
+    if (m != null) { let len = 1; while (len < 4 && S.mel[(i + len) % 32] == null) len++; this.note(midiHz(m), t, sl * len * 0.9, S.lead, S.lv); }
+    // 베이스
+    if (i % 4 === 0) this.note(midiHz(ch[0] - 24), t, sl * 3.5, 'triangle', 0.09);
+    // 화음 펼침
+    if (S.arp && i % 2 === 1) this.note(midiHz(ch[(i >> 1) % 3] + 12), t, sl * 0.8, 'sine', 0.025);
+    // 은은한 바탕 화음
+    if (S.pad && i % 8 === 0) for (const n of ch) this.note(midiHz(n), t, sl * 8, 'sine', 0.018);
+    // 북
+    if (S.drums) {
+      if (i % 4 === 0) { const a = actx, o = a.createOscillator(), g = a.createGain(); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+        g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15); o.connect(g); g.connect(this.out); o.start(t); o.stop(t + 0.2); }
+      if (i % 2 === 1) this.noise(t, 0.04, 0.03);
+      if (i % 8 === 4) this.noise(t, 0.12, 0.06);
+    }
+  },
+};
+// 브라우저는 사람이 화면을 누른 뒤에만 소리를 낼 수 있다
+const unlockAudio = () => { if (save.music || save.sound) audio(); };
+window.addEventListener('pointerdown', unlockAudio, true);
+window.addEventListener('keydown', unlockAudio, true);
 window.addEventListener('pointerdown', () => audio(), { once: true });
 window.addEventListener('keydown', () => audio(), { once: true });
 
@@ -896,18 +1008,24 @@ function land(p) {
   if (mode === 'easy' && p.type !== 'ice' && effWeather !== 'snow') { pl.vel.x = 0; pl.vel.z = 0; }
   if (p.i > pl.maxIdx) {
     pl.maxIdx = p.i;
-    const z = Math.min(9, Math.floor(p.i / ZONE_LEN));
     if (p.type === 'check' && !p.reached) {
       p.reached = true; p.mesh.userData.flagMat.color.set(0x38b000); SFX.check();
-      save.resume = { stage, cp: p.i }; persist();
-      if (z > curZone) { curZone = z; showBanner(`${ZONES[z].icon} ${ZONES[z].name}`, '체크포인트 저장!'); }
-      else showBanner('🚩 체크포인트!', '');
+      if (save.math === 'k6' || save.math === 'g4') openQuiz(p);   // 수학 모드: 문제를 맞혀야 계속 감
+      else reachCheck(p);
     }
   }
   if (p.type === 'crumble' && p.state === 0) { p.state = 1; p.timer = p.crumbleT; SFX.crack(); }
   if (p.type === 'bounce') { p.squash = 1; SFX.bounce(); doJump(VJ_BOUNCE); pl.jumps = 1; return; }
   if (p.type === 'launch') { startLaunch(); return; }
   SFX.land();
+}
+
+// 체크포인트 저장 + 구역 안내
+function reachCheck(p) {
+  const z = Math.min(9, Math.floor(p.i / ZONE_LEN));
+  save.resume = { stage, cp: p.i }; persist();
+  if (z > curZone) { curZone = z; showBanner(`${ZONES[z].icon} ${ZONES[z].name}`, '체크포인트 저장!'); }
+  else showBanner('🚩 체크포인트!', '');
 }
 
 function pressJump() { pl.jumpBuf = 0.15; pl.holdBuf = false; }
@@ -1010,6 +1128,7 @@ function step(dt) {
     if (!p || !p.solid || !inside(p, pl.pos.x, pl.pos.z, 0.22)) { pl.onGround = false; pl.plat = null; pl.coyote = 0.12; pl.jumps = 1; }
     else pl.pos.y = p.cy;
   }
+  if (state !== 'play') return;   // 착지하면서 퀴즈·로켓이 시작되면 여기서 멈춤
 
   // 새와 부딪힘
   if (!pl.stun) for (const b of birds) {
@@ -1036,7 +1155,7 @@ function startLaunch() {
   const rk = P[STEPS].rocket; rk.add(ch.root);
   ch.root.position.set(0, 4.75, 0); ch.root.rotation.set(0, Math.PI / 2 - P[STEPS].ang, 0); ch.root.scale.setScalar(0.85); ch.body.scale.set(1, 1, 1);
   save.resume = null; persist(); updateHud();
-  showBanner('🚀 로켓 탑승!', '우주로 발사!'); SFX.rocket();
+  showBanner('🚀 로켓 탑승!', '우주로 발사!'); SFX.rocket(); Music.set(null);
   setTouch(false);
 }
 function updateLaunch(dt) {
@@ -1113,7 +1232,7 @@ function updateVisuals(dt) {
   // 가까운 발판만 보이게
   const lo = pl.last - 15, hi = pl.last + 45;
   for (const p of P) { const vis = p.i >= lo && p.i <= hi && !(p.type === 'crumble' && p.cy < p.y - 40); if (p.mesh.visible !== vis) p.mesh.visible = vis; }
-  if (state === 'play' || state === 'pause') {
+  if (state === 'play' || state === 'pause' || state === 'quiz') {
     const C = ch;
     C.root.position.copy(pl.pos);
     let df = pl.facing - C.root.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df));
@@ -1150,8 +1269,102 @@ function updateMenuCam(dt) {
   look.set(0, y + 2, 0); camera.lookAt(look);
 }
 
+// ================= 수학 퀴즈 =================
+const ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const pickOne = arr => arr[Math.floor(Math.random() * arr.length)];
+const shuffle = arr => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
+const fmtN = n => n.toLocaleString('ko-KR');
+const frac = (n, d) => `<span class="fr"><i>${n}</i><i>${d}</i></span>`;
+const fmtH = h => String(+(h / 100).toFixed(2));            // 100분의 몇 → 소수 글자 (106 → "1.06")
+// 정답 근처의 틀린 답을 섞어 보기 n개 만들기 (겹치지 않게)
+function nearChoices(ans, n, steps, min = 0, max = Infinity) {
+  const s = new Set([ans]); let guard = 0;
+  while (s.size < n && guard++ < 300) { const v = ans + pickOne(steps) * (Math.random() < 0.5 ? -1 : 1); if (v >= min && v <= max) s.add(v); }
+  for (let k = 1; s.size < n; k++) { if (ans + k <= max) s.add(ans + k); if (s.size < n && ans - k >= min) s.add(ans - k); }
+  return shuffle([...s]);
+}
+const EMO = ['🍎', '🍓', '⭐', '🐟', '🎈', '🚗', '🐥', '🍪', '🌸', '⚽'];
+
+// 6살(유치원): 세기, 10까지 더하기·빼기, 크기 비교, 다음 수, 모양
+function quizK6() {
+  const big = stage <= 3 ? 5 : 10;   // 앞 스테이지는 5까지, 뒤는 10까지
+  const e = pickOne(EMO), kind = ri(0, 5);
+  if (kind === 0) { const n = ri(2, big); return { q: '모두 몇 개일까요?', pic: e.repeat(n), ans: n, ch: nearChoices(n, 3, [1, 2], 1, 10) }; }
+  if (kind === 1) { const a = ri(1, big - 1), b = ri(1, big - a); return { q: `${a} + ${b} = ?`, pic: `${e.repeat(a)} ➕ ${e.repeat(b)}`, ans: a + b, ch: nearChoices(a + b, 3, [1, 2], 1, 10) }; }
+  if (kind === 2) { const a = ri(2, big), b = ri(1, a - 1); return { q: `${a} - ${b} = ?`, pic: e.repeat(a - b) + '❌'.repeat(b), ans: a - b, ch: nearChoices(a - b, 3, [1, 2], 0, 10) }; }
+  if (kind === 3) { const a = ri(1, 10); let b; do b = ri(1, 10); while (b === a); return { q: '더 큰 수는 어느 것일까요?', pic: '', ans: Math.max(a, b), ch: [a, b] }; }
+  if (kind === 4) { const s = ri(1, big <= 5 ? 3 : 7); return { q: `${s}, ${s + 1}, ${s + 2}, 다음 수는?`, pic: '', ans: s + 3, ch: nearChoices(s + 3, 3, [1, 2], 1, 12) }; }
+  const shp = (c, col) => `<span style="color:${col};font-size:1.5em;line-height:1">${c}</span>`;
+  const SH = [['동그라미는', shp('●', '#ff4d6d')], ['세모는', shp('▲', '#ffd23f')], ['네모는', shp('■', '#7CFC00')], ['별은', shp('★', '#ffffff')]], t = pickOne(SH);
+  return { q: `${t[0]} 어느 것일까요?`, pic: '', ans: t[1], ch: shuffle(SH.map(x => x[1])) };
+}
+
+// 초등 4학년: 곱셈·나눗셈, 나머지, 같은 분모 분수, 소수, 큰 수, 삼각형 각도
+function quizG4() {
+  const kind = ri(0, 7);
+  if (kind === 0) { const a = ri(12, 98), b = ri(3, 9), ans = a * b; return { q: `${a} × ${b} = ?`, ans, ch: nearChoices(ans, 4, [b, 10, 1, 2 * b], 1) }; }
+  if (kind === 1) { const a = ri(2, 9) * 100, b = ri(2, 9) * 10, ans = a * b;
+    return { q: `${fmtN(a)} × ${b} = ?`, ans, ch: shuffle([ans, ans * 10, ans / 10, ans + a]) }; }
+  if (kind === 2) { const b = ri(3, 9), q = ri(12, 99), a = b * q; return { q: `${a} ÷ ${b} = ?`, ans: q, ch: nearChoices(q, 4, [1, 2, 10], 1) }; }
+  if (kind === 3) { const b = ri(3, 9), q = ri(3, 9), r = ri(1, b - 1), a = b * q + r;
+    return { q: `${a} ÷ ${b} = ${q} … ?<br><small style="font-size:.5em">(나머지는?)</small>`, ans: r, ch: nearChoices(r, 4, [1, 2], 0, b + 2) }; }
+  if (kind === 4) {   // 분모가 같은 분수의 덧셈·뺄셈
+    const d = ri(5, 12), add = Math.random() < 0.5; let x, y, n;
+    if (add) { x = ri(1, d - 2); y = ri(1, d - 1 - x); n = x + y; } else { x = ri(3, d - 1); y = ri(1, x - 1); n = x - y; }
+    const wrongs = [frac(n + 1, d), frac(n > 1 ? n - 1 : n + 2, d), add ? frac(n, d + d) : frac(x + y, d)];
+    return { q: `${frac(x, d)} ${add ? '+' : '-'} ${frac(y, d)} = ?`, ans: frac(n, d), ch: shuffle([frac(n, d), ...wrongs]) };
+  }
+  if (kind === 5) { const a = ri(11, 95), b = ri(2, 9) * 10, ans = a + b;   // 예: 0.36 + 0.7
+    const wrong = [a + b / 10, ans + 10, ans - 1, ans + 100, ans - 10].filter(v => v !== ans && v > 0);
+    const ch = shuffle([ans, ...shuffle([...new Set(wrong)]).slice(0, 3)]).map(fmtH);
+    return { q: `${fmtH(a)} + ${fmtH(b)} = ?`, ans: fmtH(ans), ch }; }
+  if (kind === 6) { const a = ri(2, 9), b = ri(1, 9), ans = a * 10000 + b * 1000;
+    const ch = shuffle([ans, a * 1000 + b * 100, a * 100000 + b * 1000, a * 10000 + b * 100]).map(v => fmtN(v));
+    return { q: `10000이 ${a}개, 1000이 ${b}개인 수는?`, ans: fmtN(ans), ch }; }
+  const a = ri(30, 90), b = ri(30, 150 - a), c = 180 - a - b;
+  return { q: `삼각형의 두 각이 ${a}°, ${b}°예요.<br>나머지 한 각은?`, ans: c + '°', ch: nearChoices(c, 4, [5, 10, 20], 5, 170).map(v => v + '°') };
+}
+
+let quiz = null; const quizStats = { n: 0, first: 0 };
+function openQuiz(p) {
+  state = 'quiz'; setTouch(false); for (const k in keys) keys[k] = false; pl.jumpBuf = 0;
+  const q = (save.math === 'k6' ? quizK6 : quizG4)();
+  q.ans = String(q.ans); q.ch = q.ch.map(String); q.tries = 0; q.p = p; q.done = false; quiz = q;
+  quizStats.n++;
+  $('quiz-head').textContent = `🧮 수학 퀴즈 (${p.i}칸) · 맞히면 계속 갈 수 있어요!`;
+  $('quiz-q').innerHTML = q.q; $('quiz-pic').textContent = q.pic || ''; $('quiz-msg').textContent = '';
+  const box = $('quiz-ch'); box.innerHTML = '';
+  box.style.gridTemplateColumns = q.ch.length === 3 ? '1fr 1fr 1fr' : '1fr 1fr';
+  q.ch.forEach((c, k) => {
+    const b = document.createElement('button'); b.className = 'qbtn';
+    b.innerHTML = (isTouch ? '' : `<small>${k + 1}</small>`) + c;
+    b.onclick = () => answerQuiz(b, c);
+    box.appendChild(b);
+  });
+  show('quiz'); Music.set('menu');
+}
+function answerQuiz(btn, val) {
+  const q = quiz;
+  if (state !== 'quiz' || !q || q.done || btn.classList.contains('no')) return;
+  if (val === q.ans) {
+    q.done = true; btn.classList.add('yes'); SFX.right();
+    if (q.tries === 0) quizStats.first++;
+    $('quiz-msg').textContent = pickOne(['정답! 🎉', '딩동댕! 최고예요! 👍', '맞았어요! 🌟']);
+    setTimeout(() => closeQuiz(q), 900);
+  } else {
+    q.tries++; btn.classList.add('no'); SFX.wrong();
+    $('quiz-msg').textContent = pickOne(['다시 생각해 봐요! 🤔', '아깝다! 한 번 더! 💪', '천천히 다시 풀어 봐요 🙂']);
+  }
+}
+function closeQuiz(q) {
+  if (state !== 'quiz' || quiz !== q) return;   // 그 사이에 그만두었으면 아무것도 안 함
+  quiz = null; show(null); state = 'play'; setTouch(true);
+  pl.landWait = Math.max(pl.landWait, 0.4); pl.jumpBuf = 0;
+  reachCheck(q.p);
+}
+
 // ================= 화면(UI) =================
-const screens = ['title', 'char', 'mode', 'stage', 'resume', 'pause', 'clear'];
+const screens = ['title', 'char', 'mode', 'stage', 'resume', 'pause', 'clear', 'quiz'];
 function show(name) { screens.forEach(s => $('scr-' + s).classList.toggle('show', s === name)); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
 let bannerTimer = 0;
 function showBanner(text, small) { const b = $('banner'); b.innerHTML = text + (small ? `<small>${small}</small>` : ''); b.classList.add('on'); clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.classList.remove('on'), 2000); }
@@ -1164,7 +1377,7 @@ function setTouch(on) {
 }
 function updateHud() {
   const z = Math.min(9, Math.floor(pl.maxIdx / ZONE_LEN));
-  $('hud-stage').textContent = `스테이지 ${stage} · ${ZONES[z].icon} ${ZONES[z].name}`;
+  $('hud-stage').textContent = `스테이지 ${stage} · ${ZONES[z].icon} ${ZONES[z].name}${save.math !== 'off' ? ' · 🧮' : ''}`;
   $('bar-fill').style.width = (pl.maxIdx / STEPS * 100) + '%';
   $('bar-text').textContent = `${pl.maxIdx} / ${STEPS}칸`;
   $('hud-falls').textContent = `💧 ${falls}`;
@@ -1224,7 +1437,7 @@ function goMenu() {
   if (ch) { ch.root.removeFromParent(); disposeTree(ch.root); ch = null; }
   shadow.visible = false; pointer.visible = false;
   stage = 1; buildWorld(1);
-  pl.last = 0; curZone = 0;
+  pl.last = 0; curZone = 0; quiz = null; Music.set('menu'); Music.vol(1);
 }
 
 function startStage(s, fromCp) {
@@ -1233,7 +1446,7 @@ function startStage(s, fromCp) {
   if (ch) { ch.root.removeFromParent(); disposeTree(ch.root); ch = null; }
   buildWorld(s);
   ch = buildCharacter(save.char, s); scene.add(ch.root);
-  T = 0; elapsed = 0; falls = 0;
+  T = 0; elapsed = 0; falls = 0; quiz = null; quizStats.n = 0; quizStats.first = 0;
   weather = 'clear'; effWeather = 'clear'; wTimer = s === 1 ? 25 : 15 + Math.random() * 8;
   pl.maxIdx = fromCp || 0; curZone = Math.min(9, Math.floor(pl.maxIdx / ZONE_LEN));
   for (const p of P) if (p.type === 'check' && p.i <= pl.maxIdx && p.i > 0) { p.reached = true; p.mesh.userData.flagMat.color.set(0x38b000); }
@@ -1241,8 +1454,8 @@ function startStage(s, fromCp) {
   updateCamera(0, true);
   show(null); $('hud').classList.add('show'); setTouch(true);
   shadow.visible = true; pointer.visible = true; ch.root.visible = true;
-  state = 'play';
-  const how = (isTouch ? (mode === 'easy' ? '점프 버튼(화면 아무 곳)으로 점프!' : '◀▶▲▼로 이동, 점프 버튼으로 점프!') : (mode === 'easy' ? '스페이스로 점프!' : '화살표로 이동, 스페이스로 점프!')) + ' 공중에서 한 번 더 = 이중 점프';
+  state = 'play'; Music.set(curZone >= 7 ? 'space' : 'play'); Music.vol(1);
+  const how = (isTouch ? (mode === 'easy' ? '점프 버튼(화면 아무 곳)으로 점프!' : '◀▶▲▼로 이동, 점프 버튼으로 점프!') : (mode === 'easy' ? '스페이스로 점프!' : '화살표로 이동, 스페이스로 점프!')) + ' 공중에서 한 번 더 = 이중 점프' + (save.math !== 'off' ? '<br>🧮 10칸마다 수학 퀴즈!' : '');
   showBanner(`스테이지 ${s}`, `${ZONES[curZone].icon} ${ZONES[curZone].name}${s > 1 ? ' · 새 보상: ' + REWARDS[s - 1] : ''}<br>${how}`);
 }
 
@@ -1257,15 +1470,16 @@ function showClear() {
   const m = Math.floor(elapsed / 60), sec = Math.round(elapsed % 60);
   $('clear-title').textContent = stage === STAGES ? '🎉 모든 스테이지 클리어! 🎉' : `스테이지 ${stage} 클리어!`;
   $('clear-stars').textContent = '★'.repeat(starsN) + '☆'.repeat(3 - starsN);
-  $('clear-info').textContent = `걸린 시간 ${m}분 ${sec}초 · 떨어진 횟수 ${falls}번`;
+  $('clear-info').innerHTML = `걸린 시간 ${m}분 ${sec}초 · 떨어진 횟수 ${falls}번` + (quizStats.n ? `<br>🧮 수학 퀴즈 ${quizStats.n}문제 중 ${quizStats.first}문제를 한 번에 맞혔어요!` : '');
+  setTimeout(() => { if (state === 'clear') Music.set('menu'); }, 2500);
   $('clear-reward').textContent = stage < STAGES ? `다음 스테이지 보상: ${REWARDS[stage]} ✨` : '시우는 우주 최고의 점프왕! 👑';
   $('btn-next').style.display = stage < STAGES ? '' : 'none';
   show('clear');
 }
 
 function togglePause() {
-  if (state === 'play') { state = 'pause'; show('pause'); setTouch(false); for (const k in keys) keys[k] = false; }
-  else if (state === 'pause') { state = 'play'; show(null); setTouch(true); }
+  if (state === 'play') { state = 'pause'; show('pause'); setTouch(false); for (const k in keys) keys[k] = false; Music.vol(0.35); }
+  else if (state === 'pause') { state = 'play'; show(null); setTouch(true); Music.vol(1); }
 }
 
 // 버튼 연결
@@ -1273,6 +1487,13 @@ document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { SFX.clic
 $('btn-start').onclick = () => { SFX.click(); renderPreviews(); show('char'); };
 const soundLabel = () => { $('btn-sound').textContent = save.sound ? '🔊 소리 켜짐' : '🔇 소리 꺼짐'; };
 $('btn-sound').onclick = () => { save.sound = !save.sound; persist(); soundLabel(); SFX.click(); };
+const musicLabel = () => document.querySelectorAll('.btn-music').forEach(b => b.textContent = save.music ? '🎵 음악 켜짐' : '🔇 음악 꺼짐');
+document.querySelectorAll('.btn-music').forEach(b => b.onclick = () => { save.music = !save.music; persist(); musicLabel(); if (save.music) { audio(); Music.next = 0; }
+  if (Music.out) { const g = Music.out.gain; g.cancelScheduledValues(actx.currentTime); g.setValueAtTime(save.music ? (Music.want ?? 1) : 0, actx.currentTime); }   // 끄면 바로 조용히
+  SFX.click(); });
+const mathSel = () => document.querySelectorAll('[data-math]').forEach(b => b.classList.toggle('sel', b.dataset.math === (save.math || 'off')));
+document.querySelectorAll('[data-math]').forEach(b => b.onclick = () => { SFX.click(); save.math = b.dataset.math; persist(); mathSel(); });
+$('btn-quiz-quit').onclick = () => { quiz = null; goMenu(); buildStageGrid(); show('stage'); };
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { SFX.click(); save.mode = b.dataset.mode; mode = save.mode; persist(); buildStageGrid(); show('stage'); });
 $('btn-pause').onclick = () => togglePause();
 $('btn-continue').onclick = () => togglePause();
@@ -1287,10 +1508,15 @@ window.addEventListener('keydown', e => {
   if (KEYMAP[e.code]) keys[KEYMAP[e.code]] = true;
   if ((e.code === 'Space' || e.code === 'KeyJ') && !e.repeat && state === 'play') pressJump();
   if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
+  if (state === 'quiz' && /^(Digit|Numpad)[1-4]$/.test(e.code)) { const b = $('quiz-ch').children[+e.code.slice(-1) - 1]; if (b) b.click(); }
 });
 window.addEventListener('keyup', e => { if (KEYMAP[e.code]) keys[KEYMAP[e.code]] = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
-document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') togglePause(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state === 'play') togglePause();
+  // 다른 앱으로 가면 음악도 멈춤
+  if (actx) { if (document.hidden) actx.suspend(); else if (save.music || save.sound) actx.resume(); }
+});
 
 // 터치 버튼
 document.querySelectorAll('#dpad button').forEach(b => {
@@ -1317,17 +1543,18 @@ function loop(now) {
     for (let k = 0; k < n && state === 'play'; k++) step(dt / n);
     if (state === 'play') updateWeather(dt);
     if (state === 'play') updateCamera(dt, false);
+    if (state === 'play') Music.set(curZone >= 7 ? 'space' : 'play');
     updateHud();
     updateSky(camera.position.y - 4);
   } else if (state === 'launch') { updateLaunch(dt); updateSky(camera.position.y); }
   else if (state === 'menu') { updateMenuCam(dt); updateSky(camera.position.y); }
-  else if (state === 'pause') { updateSky(camera.position.y - 4); }
+  else if (state === 'pause' || state === 'quiz') { updateSky(camera.position.y - 4); }
   updateVisuals(dt);
   renderer.render(scene, camera);
 }
 
 // 시작
-buildLegend(); soundLabel();
+buildLegend(); soundLabel(); musicLabel(); mathSel(); Music.set('menu');
 document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('sel', b.dataset.mode === save.mode));
 buildWorld(1); state = 'menu';
 $('loading').style.display = 'none';
