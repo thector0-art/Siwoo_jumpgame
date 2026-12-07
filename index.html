@@ -88,6 +88,7 @@
     box-shadow: 0 5px 0 #173a85; position: relative; min-height: 72px; }
   .qbtn:active { transform: translateY(3px); }
   .qbtn small { position: absolute; left: 10px; top: 6px; font-size: 13px; opacity: .7; }
+  .qbtn.long { font-size: clamp(17px, 4.4vw, 26px); }
   .qbtn.no { background: #555; box-shadow: 0 5px 0 #333; opacity: .55; }
   .qbtn.yes { background: linear-gradient(#38b000, #217a00); box-shadow: 0 5px 0 #145200; }
   #quiz-msg { font-size: clamp(18px, 4.5vw, 24px); min-height: 30px; color: #ffd23f; font-weight: bold; }
@@ -121,14 +122,13 @@
 <div id="scr-mode" class="screen">
   <h2>모드를 골라요</h2>
   <div class="panel" style="max-width:640px">
-    <b>🧮 수학 퀴즈</b> <small style="opacity:.9">— 10칸(체크포인트)마다 문제를 맞혀야 계속 갈 수 있어요</small>
+    <b>📚 퀴즈 (수학·영어·과학)</b> <small style="opacity:.9">— 10칸(체크포인트)마다 문제를 맞혀야 계속 갈 수 있어요. 난이도는 고른 캐릭터 나이에 맞춰요 (시우 초4 · 연우 6살 · 린우 5살)</small>
     <div class="mrow">
       <button class="mopt" data-math="off">끄기</button>
-      <button class="mopt" data-math="k6">🧸 6살 (유치원)</button>
-      <button class="mopt" data-math="g4">🎒 초등 4학년</button>
+      <button class="mopt" data-math="on">📚 켜기</button>
     </div>
   </div>
-  <p class="sub" style="font-size:16px">수학 퀴즈를 고른 다음, 아래에서 모드를 눌러요</p>
+  <p class="sub" style="font-size:16px" id="quiz-who"></p>
   <div class="cards">
     <button class="card easy" data-mode="easy"><span class="ico">🟢</span><b>이지 모드</b>
       <small>방향은 자동으로!<br>스페이스(점프 버튼)로<br>타이밍만 맞춰서 점프</small></button>
@@ -170,6 +170,7 @@
   <div class="panel quiz">
     <div id="quiz-head">🧮 수학 퀴즈</div>
     <div id="quiz-q"></div>
+    <button class="small" id="btn-say">🔊 다시 듣기</button>
     <div id="quiz-pic"></div>
     <div id="quiz-ch"></div>
     <div id="quiz-msg"></div>
@@ -252,7 +253,20 @@ const CHARS = [
   { name: '네모', desc: '블록으로 만든<br>씩씩한 친구' },
   { name: '픽셀', desc: '네모 머리<br>큐브 탐험가' },
   { name: '포포', desc: '초록 모자<br>점프 영웅' },
+  { name: '시우', desc: '10살 형아<br>📚 초등 4학년 문제', lv: 'g4' },
+  { name: '연우', desc: '6살 동생<br>📚 6살 문제', lv: 'k6' },
+  { name: '린우', desc: '5살 막내<br>📚 5살 문제', lv: 'k5' },
 ];
+const CHAR_ORDER = [3, 4, 5, 0, 1, 2];   // 고르는 화면에 보이는 순서 (아이들 먼저)
+// 아이 캐릭터 모습 (sc = 키)
+const KIDS = [
+  { sc: 1.0,  hair: 0x2b1d14, shirt: 0x1e88e5, pants: 0x263238, shoe: 0xff7043, badge: '⚡', badgeBg: '#ffd23f', cap: 0xe53935 },  // 시우
+  { sc: 0.86, hair: 0x3e2723, shirt: 0x43a047, pants: 0x1565c0, shoe: 0xfdd835, badge: '⭐', badgeBg: '#ffffff' },                  // 연우
+  { sc: 0.8,  hair: 0x4e342e, shirt: 0xffffff, pants: 0xec407a, shoe: 0xf06292, badge: '💗', badgeBg: '#ffe4ec', girl: true },     // 린우
+];
+// 캐릭터별 퀴즈 난이도 (예전 캐릭터는 초등 4학년)
+const quizLevel = () => CHARS[save.char].lv || 'g4';
+const LV_NAME = { g4: '초등 4학년', k6: '6살', k5: '5살' };
 const REWARDS = ['기본 모습', '빨간 스카프', '멋진 망토', '빛나는 신발', '황금 어깨 갑옷', '반짝이 발자국', '천사 날개', '황금 왕관', '빛의 오라', '무지개 후광'];
 const LEGEND = [
   ['#6ab04c', '보통 발판', '안전해요'],
@@ -268,13 +282,18 @@ const LEGEND = [
   ['#ffffff', '❄️ 눈', '모든 발판이 미끄러워요'],
   ['#e53935', '🐦 새', '부딪히면 떨어져요'],
   ['#ff80ab', '✨ 이중 점프', '공중에서 한 번 더 점프!'],
-  ['#ffb703', '🧮 수학 퀴즈', '체크포인트에서 문제를 맞혀요'],
+  ['#ffb703', '📚 퀴즈', '체크포인트에서 수학·영어·과학 문제'],
+  ['#7CFC00', '🐾 몬스터 친구', '만나면 친구가 되어 따라와요'],
 ];
 
 // ================= 저장 =================
 const SKEY = 'siwoo_jumpmap_v1';
-const save = { unlocked: 1, best: {}, resume: null, char: 0, mode: 'easy', sound: true, music: true, math: 'off' };
+const save = { unlocked: 1, best: {}, resume: null, char: 3, mode: 'easy', sound: true, music: true, math: 'on' };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) {}
+if (!CHARS[save.char]) save.char = 3;
+if (save.math !== 'off') save.math = 'on';   // 예전 값(k6/g4)은 '켜기'로
+const quizOn = () => save.math === 'on';
+if (!Array.isArray(save.mons)) save.mons = [];   // 친구 도감
 function persist() { try { localStorage.setItem(SKEY, JSON.stringify(save)); } catch (e) {} }
 
 // ================= 소리 =================
@@ -616,7 +635,7 @@ function makeMats(s) {
 }
 
 // ================= 배경(세계) 만들기 =================
-let world = null, P = [], zoneY = [], anims = [];
+let world = null, P = [], zoneY = [], anims = [], mons = [], monsMet = [];
 function buildWorld(s) {
   if (world) { scene.remove(world); disposeTree(world); }
   world = new THREE.Group(); scene.add(world); anims = [];
@@ -624,6 +643,13 @@ function buildWorld(s) {
   zoneY = []; for (let z = 0; z <= 10; z++) zoneY.push(P[Math.min(z * ZONE_LEN, STEPS)].y);
   const mats = makeMats(s);
   for (const p of P) { p.mesh = makePlatformMesh(p, mats); world.add(p.mesh); }
+  // 몬스터 친구: 구역마다 한 마리
+  mons = [];
+  for (let z = 0; z < 10; z++) {
+    const p = P[z * ZONE_LEN + MON_AT], m = buildMon(z); world.add(m);
+    const l = Math.hypot(p.cx, p.cz) || 1, off = Math.min(0.55, p.r * 0.45);
+    mons.push({ k: z, m, p, got: false, ox: p.cx / l * off, oz: p.cz / l * off, ph: z * 1.7 });
+  }
   const rng = rngOf(s * 31 + 7), glow = s >= 4 ? (s - 3) / 7 : 0;
   const rr = (a, b) => a + (b - a) * rng();
 
@@ -756,6 +782,61 @@ function buildWorld(s) {
   }
 }
 
+// ================= 몬스터 친구 (이 게임만의 캐릭터) =================
+// 구역마다 한 마리씩 산다. 가까이 가면 친구가 되어 뒤를 졸졸 따라온다.
+const MONS = [
+  { name: '꼬미곰',   icon: '🧸', col: 0xa1694a, kind: 'bear' },
+  { name: '새싹콩',   icon: '🌱', col: 0x7ed957, kind: 'sprout' },
+  { name: '바위뭉치', icon: '🪨', col: 0x9e9e9e, kind: 'rock' },
+  { name: '몽글이',   icon: '☁️', col: 0xffffff, kind: 'cloud' },
+  { name: '물방울롱', icon: '💧', col: 0x4fc3f7, kind: 'drop' },
+  { name: '찌릿토',   icon: '⚡', col: 0xffe14d, kind: 'spark' },
+  { name: '솜솜냥',   icon: '🌸', col: 0xffa6c9, kind: 'cat' },
+  { name: '불꼬미',   icon: '🔥', col: 0xff8a3d, kind: 'fire' },
+  { name: '달토끼롱', icon: '🌙', col: 0xb39ddb, kind: 'bunny' },
+  { name: '별빛용',   icon: '⭐', col: 0x3949ab, kind: 'dragon' },
+];
+const MON_AT = 5;        // 각 구역의 5번째 칸에 산다
+const MON_FOLLOW = 3;    // 뒤따라오는 친구 수 (최근에 만난 친구부터)
+function buildMon(k) {
+  const M = MONS[k], g = new THREE.Group(), inner = new THREE.Group(); g.add(inner); g.scale.setScalar(0.8);
+  const body = std(M.col, { roughness: 0.6, emissive: M.col, emissiveIntensity: 0.08 });
+  const black = std(0x111111), white = std(0xffffff), pink = std(0xff8fab);
+  const S = (r, m, x, y, z, sx = 1, sy = 1, sz = 1, geo) => { const o = new THREE.Mesh(geo || new THREE.SphereGeometry(r, 18, 12), m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); inner.add(o); return o; };
+  // 몸
+  if (M.kind === 'rock') S(0, body, 0, 0.45, 0, 1, 0.9, 1, new THREE.DodecahedronGeometry(0.45));
+  else if (M.kind === 'cloud') { S(0.42, body, 0, 0.45, 0); S(0.25, body, -0.35, 0.35, 0); S(0.25, body, 0.35, 0.35, 0); S(0.22, body, 0, 0.8, -0.05); }
+  else if (M.kind === 'drop') { S(0.42, body, 0, 0.42, 0); S(0, body, 0, 0.95, 0, 1, 1, 1, new THREE.ConeGeometry(0.3, 0.45, 18)); }
+  else S(0.42, body, 0, 0.44, 0, 1, 0.95, 0.95);
+  if (M.kind !== 'rock' && M.kind !== 'cloud' && M.kind !== 'dragon') S(0.24, std(0xfff3e0), 0, 0.24, 0.22, 1, 0.8, 0.6);   // 배
+  // 눈·볼
+  for (const ex of [-0.15, 0.15]) { S(0.08, black, ex, 0.55, 0.36, 1, 1.25, 0.6); S(0.028, white, ex + 0.025, 0.59, 0.41); }
+  for (const ex of [-0.27, 0.27]) S(0.06, pink, ex, 0.43, 0.32, 1, 0.6, 0.4);
+  if (M.kind !== 'cloud') for (const fx of [-0.18, 0.18]) S(0.12, body, fx, 0.06, 0.1, 1, 0.6, 1.3);   // 발
+  // 특징
+  switch (M.kind) {
+    case 'bear': for (const sx of [-1, 1]) { S(0.13, body, sx * 0.3, 0.82, 0); S(0.07, pink, sx * 0.3, 0.82, 0.06, 1, 1, 0.5); } break;
+    case 'sprout': S(0, std(0x2e7d32), 0, 0.95, 0, 1, 1, 1, new THREE.CylinderGeometry(0.03, 0.03, 0.25, 6));
+      for (const sx of [-1, 1]) S(0.14, std(0x43a047), sx * 0.13, 1.08, 0, 1.3, 0.45, 0.7).rotation.z = sx * 0.5; break;
+    case 'rock': for (let i = 0; i < 3; i++) S(0, std(0x757575), Math.cos(i * 2) * 0.35, 0.8 + i * 0.03, Math.sin(i * 2) * 0.2 - 0.1, 1, 1, 1, new THREE.DodecahedronGeometry(0.1)); break;
+    case 'cloud': for (const sx of [-1, 1]) S(0.15, white, sx * 0.55, 0.55, -0.1, 1.4, 0.6, 0.3); break;
+    case 'spark': S(0, black, 0, 0.98, 0, 1, 1, 1, new THREE.CylinderGeometry(0.025, 0.025, 0.25, 6));
+      S(0, std(0xffd700, { emissive: 0xffb300, emissiveIntensity: 0.9 }), 0, 1.15, 0, 1, 1, 1, new THREE.OctahedronGeometry(0.13)); break;
+    case 'cat': for (const sx of [-1, 1]) S(0, body, sx * 0.22, 0.88, 0, 1, 1, 1, new THREE.ConeGeometry(0.12, 0.25, 4)).rotation.z = -sx * 0.3;
+      S(0, body, 0, 0.3, -0.45, 1, 1, 1, new THREE.TorusGeometry(0.15, 0.05, 8, 16, Math.PI * 1.5)); break;
+    case 'fire': g.userData.flame = S(0, std(0xffd23f, { emissive: 0xff6d00, emissiveIntensity: 1 }), 0, 0.55, -0.5, 1, 1, 1, new THREE.ConeGeometry(0.14, 0.4, 10)); g.userData.flame.rotation.x = -0.9; break;
+    case 'bunny': for (const sx of [-1, 1]) { S(0.09, body, sx * 0.14, 1.05, 0, 1, 3, 0.7).rotation.z = -sx * 0.15; S(0.05, pink, sx * 0.14, 1.05, 0.05, 1, 2.6, 0.4); }
+      S(0.1, white, 0, 0.3, -0.42); break;
+    case 'dragon': for (const sx of [-1, 1]) {
+        S(0, std(0xffe082), sx * 0.16, 0.92, 0, 1, 1, 1, new THREE.ConeGeometry(0.06, 0.2, 8)).rotation.z = -sx * 0.25;
+        S(0, std(0x7986cb, { side: THREE.DoubleSide }), sx * 0.45, 0.6, -0.15, 1, 1, 1, new THREE.ConeGeometry(0.18, 0.4, 3)).rotation.z = sx * 1.2;
+      }
+      S(0.24, std(0xfff59d, { emissive: 0xffee58, emissiveIntensity: 0.5 }), 0, 0.24, 0.22, 1, 0.8, 0.6); break;
+  }
+  g.userData.inner = inner;
+  return g;
+}
+
 // ================= 캐릭터 만들기 =================
 function buildCharacter(kind, s) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
@@ -787,6 +868,39 @@ function buildCharacter(kind, s) {
     const sl = box(0.25, 0.22, 0.27, shirt); sl.position.y = -0.1; C.armL.add(sl); const sr = sl.clone(); C.armR.add(sr);
     const head = box(0.52, 0.52, 0.52, [M(side), M(side), M(top), M(bottom), M(front), M(back)]); head.position.y = 1.58; body.add(head);
     Object.assign(C, { headTop: 1.84, neckY: 1.32, shoulderY: 1.3, backZ: -0.16, legLen: 0.66, shoulderX: 0.4 });
+  } else if (kind >= 3) { // 시우·연우·린우: 진짜 아이들 (나이만큼 키가 달라요)
+    const K = KIDS[kind - 3], sc = K.sc;
+    const kid = new THREE.Group(); kid.scale.setScalar(sc); body.add(kid);
+    const klimb = (mesh, len, x, y) => { const pv = new THREE.Group(); pv.position.set(x, y, 0); mesh.position.y = -len / 2; pv.add(mesh); kid.add(pv); return pv; };
+    const skin = std(0xffd9b8), hair = std(K.hair), shirt = std(K.shirt), pants = std(K.pants), shoe = std(K.shoe), black = std(0x1b1b1b), white = std(0xffffff), pink = std(0xff9aa2);
+    const sph = (r, m, x, y, z, sx = 1, sy = 1, sz = 1) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); kid.add(o); return o; };
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 10), K.girl ? skin : pants);
+    C.legL = klimb(leg, 0.5, -0.13, 0.55); C.legR = klimb(leg.clone(), 0.5, 0.13, 0.55);
+    for (const L of [C.legL, C.legR]) { const sh = box(0.2, 0.13, 0.3, shoe); sh.position.set(0, -0.5, 0.05); L.add(sh); }
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 0.32, 6, 14), shirt); torso.position.y = 0.88; kid.add(torso);
+    if (K.girl) { const sk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.4, 0.34, 18), pants); sk.position.y = 0.62; kid.add(sk); }
+    // 가슴 그림 (별·번개·하트)
+    const badge = new THREE.Mesh(new THREE.CircleGeometry(0.11, 18), std(0xffffff, { map: canvasTex(64, 64, c => { c.fillStyle = K.badgeBg; c.beginPath(); c.arc(32, 32, 32, 0, 7); c.fill(); c.font = '40px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(K.badge, 32, 36); }) }));
+    badge.position.set(0, 0.95, 0.26); kid.add(badge);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.42, 10), shirt);
+    C.armL = klimb(arm, 0.42, -0.34, 1.12); C.armR = klimb(arm.clone(), 0.42, 0.34, 1.12);
+    for (const A of [C.armL, C.armR]) { const h = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), skin); h.position.y = -0.45; A.add(h); }
+    // 머리 (아이라서 머리가 큼)
+    const hy = 1.5;
+    sph(0.36, skin, 0, hy, 0);
+    for (const ex of [-0.12, 0.12]) { sph(0.055, black, ex, hy + 0.02, 0.32, 1, 1.3, 0.6); sph(0.018, white, ex + 0.015, hy + 0.05, 0.355); }
+    for (const ex of [-0.21, 0.21]) sph(0.05, pink, ex, hy - 0.08, 0.28, 1, 0.6, 0.4);
+    const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.014, 6, 12, Math.PI), black); mouth.position.set(0, hy - 0.11, 0.335); mouth.rotation.z = Math.PI; kid.add(mouth);
+    const capHair = new THREE.Mesh(new THREE.SphereGeometry(0.375, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), hair); capHair.position.set(0, hy + 0.06, -0.04); capHair.scale.y = 0.92; kid.add(capHair);
+    const fringe = box(0.5, 0.1, 0.16, hair); fringe.position.set(0, hy + 0.24, 0.26); fringe.rotation.x = -0.35; kid.add(fringe);
+    sph(0.36, hair, 0, hy + 0.02, -0.08, 1.02, 0.95, 0.9);   // 뒷머리
+    if (K.girl) { // 양갈래 머리 + 리본
+      for (const sx of [-1, 1]) { sph(0.13, hair, sx * 0.38, hy - 0.05, -0.05, 1, 1.3, 1); sph(0.06, std(0xff4d8d), sx * 0.33, hy + 0.1, -0.02); }
+      const bow = std(0xff4d8d); for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.16, 4), bow); b.rotation.z = sx * Math.PI / 2; b.position.set(sx * 0.09, hy + 0.36, 0.05); kid.add(b); }
+    }
+    if (K.cap) { const cm = std(K.cap); const c = new THREE.Mesh(new THREE.SphereGeometry(0.39, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), cm); c.position.y = hy + 0.15; kid.add(c);
+      const br = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 16), cm); br.position.set(0, hy + 0.2, 0.34); br.rotation.x = -0.15; br.scale.z = 1.3; kid.add(br); }
+    Object.assign(C, { headTop: (hy + 0.42) * sc, neckY: 1.17 * sc, shoulderY: 1.12 * sc, backZ: -0.27 * sc, legLen: 0.5, shoulderX: 0.34 * sc });
   } else { // 포포: 점프 영웅
     const skin = std(0xffd6a5), shirt = std(0xffd23f), over = std(0x7b2cbf), cap = std(0x2a9d8f), white = std(0xffffff), shoe = std(0x6d4c41), black = std(0x111111);
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.4, 10), over);
@@ -981,6 +1095,7 @@ function checkpointIndex() { return Math.floor(pl.maxIdx / ZONE_LEN) * ZONE_LEN;
 function placeOn(idx) {
   const p = P[idx];
   pl.pos.set(p.cx, p.cy, p.cz);
+  for (const M of mons) if (M.got) M.m.position.set(p.cx, p.cy, p.cz);   // 친구들도 함께 이동
   pl.vel.set(0, 0, 0); pl.onGround = true; pl.plat = p; pl.last = idx; pl.landWait = 0.8; pl.homing = false; pl.coyote = 0; pl.jumpBuf = 0; pl.jumps = 0; pl.stun = false;
   const nx = P[Math.min(idx + 1, STEPS)];
   pl.facing = Math.atan2(nx.cx - p.cx, nx.cz - p.cz);
@@ -1010,7 +1125,7 @@ function land(p) {
     pl.maxIdx = p.i;
     if (p.type === 'check' && !p.reached) {
       p.reached = true; p.mesh.userData.flagMat.color.set(0x38b000); SFX.check();
-      if (save.math === 'k6' || save.math === 'g4') openQuiz(p);   // 수학 모드: 문제를 맞혀야 계속 감
+      if (quizOn()) openQuiz(p);   // 퀴즈 모드: 문제를 맞혀야 계속 감
       else reachCheck(p);
     }
   }
@@ -1026,6 +1141,14 @@ function reachCheck(p) {
   save.resume = { stage, cp: p.i }; persist();
   if (z > curZone) { curZone = z; showBanner(`${ZONES[z].icon} ${ZONES[z].name}`, '체크포인트 저장!'); }
   else showBanner('🚩 체크포인트!', '');
+}
+
+function meetMon(M) {
+  M.got = true; monsMet.push(M);
+  const D = MONS[M.k], first = !save.mons.includes(M.k);
+  if (first) { save.mons.push(M.k); persist(); }
+  SFX.right(); for (let k = 0; k < 10; k++) spawnSpark(M.m.position.x, M.m.position.y + 0.5, M.m.position.z, T);
+  showBanner(`${D.icon} ${D.name}`, first ? '새 친구가 됐어요! 도감에 등록! 📖' : '친구가 됐어요! 함께 가요');
 }
 
 function pressJump() { pl.jumpBuf = 0.15; pl.holdBuf = false; }
@@ -1130,6 +1253,12 @@ function step(dt) {
   }
   if (state !== 'play') return;   // 착지하면서 퀴즈·로켓이 시작되면 여기서 멈춤
 
+  // 몬스터 친구 만나기
+  for (const M of mons) if (!M.got && Math.abs(M.p.i - pl.last) <= 2) {
+    const dx = pl.pos.x - (M.p.cx + M.ox), dz = pl.pos.z - (M.p.cz + M.oz);
+    if (dx * dx + dz * dz < 1.7 && Math.abs(pl.pos.y - M.p.cy) < 1.6) meetMon(M);
+  }
+
   // 새와 부딪힘
   if (!pl.stun) for (const b of birds) {
     if (Math.abs(b.y - pl.pos.y) > 4) continue;
@@ -1215,6 +1344,36 @@ function updateSky(y) {
   hemi.intensity = lerp(1.8, 1.2, space);
 }
 
+// ---------- 몬스터 친구 움직이기 ----------
+const monTmp = new THREE.Vector3();
+function updateMons(dt) {
+  const playing = state === 'play' || state === 'pause' || state === 'quiz';
+  const followers = monsMet.slice(-MON_FOLLOW).reverse();   // 가장 최근 친구가 바로 뒤
+  for (const M of mons) {
+    const g = M.m, inner = g.userData.inner;
+    if (g.userData.flame) g.userData.flame.scale.set(1, 0.85 + Math.sin(T * 18 + M.ph) * 0.2, 1);
+    if (!M.got) {   // 제자리에서 통통 뛰며 기다림
+      g.visible = M.p.mesh.visible;
+      g.position.set(M.p.cx + M.ox, M.p.cy, M.p.cz + M.oz);
+      inner.position.y = Math.abs(Math.sin(T * 3 + M.ph)) * 0.18;
+      g.rotation.y = Math.atan2(M.p.cx, M.p.cz) + Math.sin(T * 1.5 + M.ph) * 0.4;
+      continue;
+    }
+    const j = followers.indexOf(M);
+    g.visible = playing && j >= 0;
+    if (!g.visible) continue;
+    // 캐릭터 뒤쪽 줄을 서서 따라감
+    const back = 1.0 + j * 0.85;
+    monTmp.set(pl.pos.x - Math.sin(pl.facing) * back, pl.pos.y, pl.pos.z - Math.cos(pl.facing) * back);
+    if (g.position.distanceToSquared(monTmp) > 400) g.position.copy(monTmp);   // 너무 멀면 순간이동
+    else g.position.lerp(monTmp, 1 - Math.exp(-(5 - j) * dt));
+    const moving = Math.hypot(pl.vel.x, pl.vel.z) > 0.5 || !pl.onGround;
+    inner.position.y = moving ? Math.abs(Math.sin(T * 9 + j)) * 0.3 : Math.abs(Math.sin(T * 3 + j)) * 0.08;
+    let df = Math.atan2(pl.pos.x - g.position.x, pl.pos.z - g.position.z) - g.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df));
+    g.rotation.y += df * (1 - Math.exp(-8 * dt));
+  }
+}
+
 // ---------- 화면 그리기용 업데이트 ----------
 function updateVisuals(dt) {
   for (const f of anims) f(T);
@@ -1226,6 +1385,7 @@ function updateVisuals(dt) {
     const f = Math.sin(T * 14 + b.ph) * 0.7; b.wings[0].rotation.z = f; b.wings[1].rotation.z = -f;
   }
   updateWeatherFx(dt);
+  updateMons(dt);
   stars.position.copy(camera.position);
   updateSparks(dt);
   if (!P.length) return;
@@ -1280,7 +1440,7 @@ const fmtH = h => String(+(h / 100).toFixed(2));            // 100분의 몇 →
 function nearChoices(ans, n, steps, min = 0, max = Infinity) {
   const s = new Set([ans]); let guard = 0;
   while (s.size < n && guard++ < 300) { const v = ans + pickOne(steps) * (Math.random() < 0.5 ? -1 : 1); if (v >= min && v <= max) s.add(v); }
-  for (let k = 1; s.size < n; k++) { if (ans + k <= max) s.add(ans + k); if (s.size < n && ans - k >= min) s.add(ans - k); }
+  for (let k = 1; s.size < n && k < 100; k++) { if (ans + k <= max) s.add(ans + k); if (s.size < n && ans - k >= min) s.add(ans - k); }
   return shuffle([...s]);
 }
 const EMO = ['🍎', '🍓', '⭐', '🐟', '🎈', '🚗', '🐥', '🍪', '🌸', '⚽'];
@@ -1294,9 +1454,27 @@ function quizK6() {
   if (kind === 2) { const a = ri(2, big), b = ri(1, a - 1); return { q: `${a} - ${b} = ?`, pic: e.repeat(a - b) + '❌'.repeat(b), ans: a - b, ch: nearChoices(a - b, 3, [1, 2], 0, 10) }; }
   if (kind === 3) { const a = ri(1, 10); let b; do b = ri(1, 10); while (b === a); return { q: '더 큰 수는 어느 것일까요?', pic: '', ans: Math.max(a, b), ch: [a, b] }; }
   if (kind === 4) { const s = ri(1, big <= 5 ? 3 : 7); return { q: `${s}, ${s + 1}, ${s + 2}, 다음 수는?`, pic: '', ans: s + 3, ch: nearChoices(s + 3, 3, [1, 2], 1, 12) }; }
+  return shapeQuiz(4);
+}
+// 모양 고르기 (보기 n개)
+function shapeQuiz(n) {
   const shp = (c, col) => `<span style="color:${col};font-size:1.5em;line-height:1">${c}</span>`;
-  const SH = [['동그라미는', shp('●', '#ff4d6d')], ['세모는', shp('▲', '#ffd23f')], ['네모는', shp('■', '#7CFC00')], ['별은', shp('★', '#ffffff')]], t = pickOne(SH);
-  return { q: `${t[0]} 어느 것일까요?`, pic: '', ans: t[1], ch: shuffle(SH.map(x => x[1])) };
+  const SH = shuffle([['동그라미는', shp('●', '#ff4d6d')], ['세모는', shp('▲', '#ffd23f')], ['네모는', shp('■', '#7CFC00')], ['별은', shp('★', '#ffffff')]]).slice(0, n), t = pickOne(SH);
+  return { q: `${t[0]} 어느 것일까요?`, pic: '', ans: t[1], ch: SH.map(x => x[1]) };
+}
+// 5살: 5까지 세기, 더 많은 쪽, 모양, 색깔, 아주 쉬운 더하기 (보기는 3개 이하)
+function quizK5() {
+  const e = pickOne(EMO), kind = ri(0, 4);
+  if (kind === 0) { const n = ri(1, 5); return { q: '모두 몇 개일까요?', pic: e.repeat(n), ans: n, ch: nearChoices(n, 3, [1, 2], 1, 6) }; }
+  if (kind === 1) { const a = ri(1, 5); let b; do b = ri(1, 5); while (b === a); return { q: '어느 쪽이 더 많을까요?', pic: '', ans: e.repeat(Math.max(a, b)), ch: shuffle([e.repeat(a), e.repeat(b)]) }; }
+  if (kind === 2) return shapeQuiz(3);
+  if (kind === 3) {
+    const dot = col => `<span style="display:inline-block;width:1.2em;height:1.2em;border-radius:50%;background:${col};border:4px solid #fff;vertical-align:middle"></span>`;
+    const CO = shuffle([['빨간색은', '#ff3b3b'], ['노란색은', '#ffd23f'], ['파란색은', '#1565c0'], ['초록색은', '#2e7d32']]).slice(0, 3), t = pickOne(CO);
+    return { q: `${t[0]} 어느 것일까요?`, pic: '', ans: dot(t[1]), ch: CO.map(x => dot(x[1])) };
+  }
+  const a = ri(1, 3), b = ri(1, 5 - a);
+  return { q: '모두 몇 개가 될까요?', pic: `${e.repeat(a)} ➕ ${e.repeat(b)}`, ans: a + b, ch: nearChoices(a + b, 3, [1], 1, 6) };
 }
 
 // 초등 4학년: 곱셈·나눗셈, 나머지, 같은 분모 분수, 소수, 큰 수, 삼각형 각도
@@ -1325,29 +1503,254 @@ function quizG4() {
   return { q: `삼각형의 두 각이 ${a}°, ${b}°예요.<br>나머지 한 각은?`, ans: c + '°', ch: nearChoices(c, 4, [5, 10, 20], 5, 170).map(v => v + '°') };
 }
 
+// 영어·과학 문제 은행 (초안: codex / 검토·수정: Claude)
+const BANK = [
+  { s: 'en', lv: 'k5', q: '“cat”은 어떤 그림일까요?', en: 'cat', pic: '', a: '🐱', w: ['🐶', '🐟'] },
+  { s: 'en', lv: 'k5', q: '“dog”은 어떤 그림일까요?', en: 'dog', pic: '', a: '🐶', w: ['🐱', '🐰'] },
+  { s: 'en', lv: 'k5', q: '“fish”는 어떤 그림일까요?', en: 'fish', pic: '', a: '🐟', w: ['🐦', '🐸'] },
+  { s: 'en', lv: 'k5', q: '“bird”는 어떤 그림일까요?', en: 'bird', pic: '', a: '🐦', w: ['🐟', '🐢'] },
+  { s: 'en', lv: 'k5', q: '“rabbit”은 어떤 그림일까요?', en: 'rabbit', pic: '', a: '🐰', w: ['🐱', '🐮'] },
+  { s: 'en', lv: 'k5', q: '“cow”는 어떤 그림일까요?', en: 'cow', pic: '', a: '🐮', w: ['🐷', '🐔'] },
+  { s: 'en', lv: 'k5', q: '“duck”은 어떤 그림일까요?', en: 'duck', pic: '', a: '🦆', w: ['🐸', '🐶'] },
+  { s: 'en', lv: 'k5', q: '“frog”는 어떤 그림일까요?', en: 'frog', pic: '', a: '🐸', w: ['🐟', '🐦'] },
+  { s: 'en', lv: 'k5', q: '“turtle”은 어떤 그림일까요?', en: 'turtle', pic: '', a: '🐢', w: ['🐰', '🐱'] },
+  { s: 'en', lv: 'k5', q: '“pig”는 어떤 그림일까요?', en: 'pig', pic: '', a: '🐷', w: ['🐮', '🐔'] },
+  { s: 'en', lv: 'k5', q: '“apple”은 어떤 그림일까요?', en: 'apple', pic: '', a: '🍎', w: ['🍌', '🍇'] },
+  { s: 'en', lv: 'k5', q: '“banana”는 어떤 그림일까요?', en: 'banana', pic: '', a: '🍌', w: ['🍎', '🍓'] },
+  { s: 'en', lv: 'k5', q: '“grapes”는 어떤 그림일까요?', en: 'grapes', pic: '', a: '🍇', w: ['🍊', '🍉'] },
+  { s: 'en', lv: 'k5', q: '“strawberry”는 어떤 그림일까요?', en: 'strawberry', pic: '', a: '🍓', w: ['🍌', '🍐'] },
+  { s: 'en', lv: 'k5', q: '“watermelon”은 어떤 그림일까요?', en: 'watermelon', pic: '', a: '🍉', w: ['🍇', '🍎'] },
+  { s: 'en', lv: 'k5', q: '“milk”는 어떤 그림일까요?', en: 'milk', pic: '', a: '🥛', w: ['🧃', '🍵'] },
+  { s: 'en', lv: 'k5', q: '“cake”는 어떤 그림일까요?', en: 'cake', pic: '', a: '🎂', w: ['🍞', '🍦'] },
+  { s: 'en', lv: 'k5', q: '“bread”는 어떤 그림일까요?', en: 'bread', pic: '', a: '🍞', w: ['🎂', '🍌'] },
+  { s: 'en', lv: 'k5', q: '“ice cream”은 어떤 그림일까요?', en: 'ice cream', pic: '', a: '🍦', w: ['🍞', '🥛'] },
+  { s: 'en', lv: 'k5', q: '“car”는 어떤 그림일까요?', en: 'car', pic: '', a: '🚗', w: ['🚲', '🚌'] },
+  { s: 'en', lv: 'k5', q: '“bus”는 어떤 그림일까요?', en: 'bus', pic: '', a: '🚌', w: ['🚗', '🚲'] },
+  { s: 'en', lv: 'k5', q: '“bicycle”은 어떤 그림일까요?', en: 'bicycle', pic: '', a: '🚲', w: ['🚗', '🚂'] },
+  { s: 'en', lv: 'k5', q: '“sun”은 어떤 그림일까요?', en: 'sun', pic: '', a: '☀️', w: ['🌙', '⭐'] },
+  { s: 'en', lv: 'k5', q: '“moon”은 어떤 그림일까요?', en: 'moon', pic: '', a: '🌙', w: ['☀️', '🌳'] },
+  { s: 'en', lv: 'k5', q: '“star”는 어떤 그림일까요?', en: 'star', pic: '', a: '⭐', w: ['🌙', '☁️'] },
+
+  { s: 'en', lv: 'k6', q: '“red”는 무슨 색일까요?', en: 'red', pic: '', a: '빨강', w: ['파랑', '노랑'] },
+  { s: 'en', lv: 'k6', q: '“blue”는 무슨 색일까요?', en: 'blue', pic: '', a: '파랑', w: ['초록', '빨강'] },
+  { s: 'en', lv: 'k6', q: '“green”은 무슨 색일까요?', en: 'green', pic: '', a: '초록', w: ['노랑', '검정'] },
+  { s: 'en', lv: 'k6', q: '“yellow”는 무슨 색일까요?', en: 'yellow', pic: '', a: '노랑', w: ['보라', '파랑'] },
+  { s: 'en', lv: 'k6', q: '“black”은 무슨 색일까요?', en: 'black', pic: '', a: '검정', w: ['하양', '빨강'] },
+  { s: 'en', lv: 'k6', q: '“white”는 무슨 색일까요?', en: 'white', pic: '', a: '하양', w: ['검정', '초록'] },
+  { s: 'en', lv: 'k6', q: '“one”은 숫자 몇일까요?', en: 'one', pic: '', a: '1', w: ['2', '3'] },
+  { s: 'en', lv: 'k6', q: '“two”는 숫자 몇일까요?', en: 'two', pic: '', a: '2', w: ['1', '3'] },
+  { s: 'en', lv: 'k6', q: '“three”는 숫자 몇일까요?', en: 'three', pic: '', a: '3', w: ['2', '4'] },
+  { s: 'en', lv: 'k6', q: '“four”는 숫자 몇일까요?', en: 'four', pic: '', a: '4', w: ['1', '5'] },
+  { s: 'en', lv: 'k6', q: '“five”는 숫자 몇일까요?', en: 'five', pic: '', a: '5', w: ['3', '6'] },
+  { s: 'en', lv: 'k6', q: '“six”는 숫자 몇일까요?', en: 'six', pic: '', a: '6', w: ['4', '7'] },
+  { s: 'en', lv: 'k6', q: '“cat”은 무슨 뜻일까요?', en: 'cat', pic: '', a: '고양이', w: ['강아지', '토끼'] },
+  { s: 'en', lv: 'k6', q: '“dog”는 무슨 뜻일까요?', en: 'dog', pic: '', a: '강아지', w: ['고양이', '물고기'] },
+  { s: 'en', lv: 'k6', q: '“fish”는 무슨 뜻일까요?', en: 'fish', pic: '', a: '물고기', w: ['새', '개구리'] },
+  { s: 'en', lv: 'k6', q: '“bird”는 무슨 뜻일까요?', en: 'bird', pic: '', a: '새', w: ['물고기', '거북이'] },
+  { s: 'en', lv: 'k6', q: '“apple”은 무슨 뜻일까요?', en: 'apple', pic: '', a: '사과', w: ['바나나', '포도'] },
+  { s: 'en', lv: 'k6', q: '“banana”는 무슨 뜻일까요?', en: 'banana', pic: '', a: '바나나', w: ['사과', '딸기'] },
+  { s: 'en', lv: 'k6', q: '“book”은 무슨 뜻일까요?', en: 'book', pic: '', a: '책', w: ['연필', '가방'] },
+  { s: 'en', lv: 'k6', q: '“pencil”은 무슨 뜻일까요?', en: 'pencil', pic: '', a: '연필', w: ['책', '의자'] },
+  { s: 'en', lv: 'k6', q: '“sun”은 무슨 뜻일까요?', en: 'sun', pic: '', a: '해', w: ['달', '별'] },
+  { s: 'en', lv: 'k6', q: '“moon”은 무슨 뜻일까요?', en: 'moon', pic: '', a: '달', w: ['해', '구름'] },
+  { s: 'en', lv: 'k6', q: '“hello”는 무슨 뜻일까요?', en: 'hello', pic: '', a: '안녕', w: ['잘 가', '고마워'] },
+  { s: 'en', lv: 'k6', q: '“goodbye”는 무슨 뜻일까요?', en: 'goodbye', pic: '', a: '잘 가', w: ['안녕', '미안해'] },
+  { s: 'en', lv: 'k6', q: '“thank you”는 무슨 뜻일까요?', en: 'thank you', pic: '', a: '고마워', w: ['안녕', '잘 가'] },
+  { s: 'en', lv: 'k6', q: '“Good morning”은 무슨 뜻일까요?', en: 'Good morning', pic: '', a: '좋은 아침', w: ['잘 자', '잘 가'] },
+  { s: 'en', lv: 'k6', q: '“happy”는 무슨 뜻일까요?', en: 'happy', pic: '', a: '행복한', w: ['슬픈', '졸린'] },
+  { s: 'en', lv: 'k6', q: '“big”은 무슨 뜻일까요?', en: 'big', pic: '', a: '큰', w: ['작은', '빠른'] },
+  { s: 'en', lv: 'k6', q: '“small”은 무슨 뜻일까요?', en: 'small', pic: '', a: '작은', w: ['큰', '긴'] },
+  { s: 'en', lv: 'k6', q: '“water”는 무슨 뜻일까요?', en: 'water', pic: '', a: '물', w: ['우유', '주스'] },
+
+  { s: 'en', lv: 'g4', q: '“apple”의 뜻은?', en: 'apple', pic: '', a: '사과', w: ['배', '포도', '복숭아'] },
+  { s: 'en', lv: 'g4', q: '“book”의 뜻은?', en: 'book', pic: '', a: '책', w: ['가방', '연필', '의자'] },
+  { s: 'en', lv: 'g4', q: '“school”의 뜻은?', en: 'school', pic: '', a: '학교', w: ['공원', '병원', '가게'] },
+  { s: 'en', lv: 'g4', q: '“friend”의 뜻은?', en: 'friend', pic: '', a: '친구', w: ['선생님', '가족', '의사'] },
+  { s: 'en', lv: 'g4', q: '“family”의 뜻은?', en: 'family', pic: '', a: '가족', w: ['친구', '학교', '동물'] },
+  { s: 'en', lv: 'g4', q: '“water”의 뜻은?', en: 'water', pic: '', a: '물', w: ['우유', '주스', '빵'] },
+  { s: 'en', lv: 'g4', q: '“milk”의 뜻은?', en: 'milk', pic: '', a: '우유', w: ['물', '주스', '차'] },
+  { s: 'en', lv: 'g4', q: '“happy”의 뜻은?', en: 'happy', pic: '', a: '행복한', w: ['슬픈', '배고픈', '졸린'] },
+  { s: 'en', lv: 'g4', q: '“small”의 뜻은?', en: 'small', pic: '', a: '작은', w: ['큰', '긴', '빠른'] },
+  { s: 'en', lv: 'g4', q: '“fast”의 뜻은?', en: 'fast', pic: '', a: '빠른', w: ['느린', '작은', '깨끗한'] },
+  { s: 'en', lv: 'g4', q: '“red”는 무슨 색일까요?', en: 'red', pic: '', a: '빨강', w: ['파랑', '초록', '노랑'] },
+  { s: 'en', lv: 'g4', q: '“purple”은 무슨 색일까요?', en: 'purple', pic: '', a: '보라', w: ['주황', '검정', '하양'] },
+  { s: 'en', lv: 'g4', q: '“orange”는 무슨 색일까요?', en: 'orange', pic: '', a: '주황', w: ['보라', '초록', '회색'] },
+  { s: 'en', lv: 'g4', q: '“white”는 무슨 색일까요?', en: 'white', pic: '', a: '하양', w: ['검정', '빨강', '파랑'] },
+  { s: 'en', lv: 'g4', q: '“Monday”는 무슨 요일일까요?', en: 'Monday', pic: '', a: '월요일', w: ['화요일', '목요일', '토요일'] },
+  { s: 'en', lv: 'g4', q: '“Wednesday”는 무슨 요일일까요?', en: 'Wednesday', pic: '', a: '수요일', w: ['월요일', '금요일', '일요일'] },
+  { s: 'en', lv: 'g4', q: '“Saturday”는 무슨 요일일까요?', en: 'Saturday', pic: '', a: '토요일', w: ['화요일', '목요일', '일요일'] },
+  { s: 'en', lv: 'g4', q: '“Sunday”는 무슨 요일일까요?', en: 'Sunday', pic: '', a: '일요일', w: ['월요일', '수요일', '금요일'] },
+  { s: 'en', lv: 'g4', q: '“three”는 숫자 몇일까요?', en: 'three', pic: '', a: '3', w: ['2', '4', '5'] },
+  { s: 'en', lv: 'g4', q: '“eight”는 숫자 몇일까요?', en: 'eight', pic: '', a: '8', w: ['6', '7', '9'] },
+  { s: 'en', lv: 'g4', q: '“ten”은 숫자 몇일까요?', en: 'ten', pic: '', a: '10', w: ['8', '9', '12'] },
+  { s: 'en', lv: 'g4', q: '“How are you?”의 뜻은?', en: 'How are you?', pic: '', a: '어떻게 지내?', w: ['이름이 뭐야?', '몇 시야?', '어디 가?'] },
+  { s: 'en', lv: 'g4', q: '“What is your name?”의 뜻은?', en: 'What is your name?', pic: '', a: '이름이 뭐야?', w: ['어디 살아?', '몇 살이야?', '뭐 먹어?'] },
+  { s: 'en', lv: 'g4', q: '“Thank you.”의 뜻은?', en: 'Thank you.', pic: '', a: '고마워.', w: ['미안해.', '잘 가.', '어서 와.'] },
+  { s: 'en', lv: 'g4', q: '“Good night.”의 뜻은?', en: 'Good night.', pic: '', a: '잘 자.', w: ['좋은 아침.', '안녕.', '고마워.'] },
+  { s: 'en', lv: 'g4', q: '“It is sunny.”의 뜻은?', en: 'It is sunny.', pic: '', a: '날씨가 맑아요.', w: ['비가 와요.', '눈이 와요.', '바람이 불어요.'] },
+  { s: 'en', lv: 'g4', q: '“It is rainy.”의 뜻은?', en: 'It is rainy.', pic: '', a: '비가 와요.', w: ['날씨가 맑아요.', '눈이 와요.', '날씨가 더워요.'] },
+  { s: 'en', lv: 'g4', q: '“It is snowy.”의 뜻은?', en: 'It is snowy.', pic: '', a: '눈이 와요.', w: ['비가 와요.', '날씨가 맑아요.', '바람이 불어요.'] },
+  { s: 'en', lv: 'g4', q: '“What color is it?”의 뜻은?', en: 'What color is it?', pic: '', a: '무슨 색인가요?', w: ['무엇인가요?', '어디에 있나요?', '누구인가요?'] },
+  { s: 'en', lv: 'g4', q: '“I like apples.”의 뜻은?', en: 'I like apples.', pic: '', a: '나는 사과를 좋아해요.', w: ['나는 사과를 먹어요.', '사과는 빨개요.', '사과가 있어요.'] },
+  { s: 'en', lv: 'g4', q: '“This is my bag.”의 뜻은?', en: 'This is my bag.', pic: '', a: '이것은 내 가방이에요.', w: ['저것은 네 가방이에요.', '이것은 내 책이에요.', '가방이 어디 있어요?'] },
+  { s: 'en', lv: 'g4', q: '“Can you swim?”의 뜻은?', en: 'Can you swim?', pic: '', a: '수영할 수 있나요?', w: ['달릴 수 있나요?', '노래할 수 있나요?', '책을 읽나요?'] },
+  { s: 'en', lv: 'g4', q: '“I am ten years old.”의 뜻은?', en: 'I am ten years old.', pic: '', a: '나는 열 살이에요.', w: ['나는 열한 살이에요.', '나는 키가 커요.', '나는 학교에 가요.'] },
+  { s: 'en', lv: 'g4', q: '“Where is the cat?”의 뜻은?', en: 'Where is the cat?', pic: '', a: '고양이는 어디 있나요?', w: ['고양이는 무엇을 먹나요?', '고양이는 몇 살인가요?', '고양이는 누구인가요?'] },
+  { s: 'en', lv: 'g4', q: '“Open the door.”의 뜻은?', en: 'Open the door.', pic: '', a: '문을 열어.', w: ['문을 닫아.', '책을 열어.', '창문을 닫아.'] },
+  { s: 'en', lv: 'g4', q: '“Close the book.”의 뜻은?', en: 'Close the book.', pic: '', a: '책을 덮어.', w: ['책을 펴.', '문을 열어.', '가방을 닫아.'] },
+  { s: 'en', lv: 'g4', q: '“Look at the sky.”의 뜻은?', en: 'Look at the sky.', pic: '', a: '하늘을 봐.', w: ['바닥을 봐.', '책을 읽어.', '문을 열어.'] },
+  { s: 'en', lv: 'g4', q: '“I have a pencil.”의 뜻은?', en: 'I have a pencil.', pic: '', a: '나는 연필이 있어요.', w: ['나는 책이 있어요.', '나는 연필을 좋아해요.', '연필은 노래해요.'] },
+  { s: 'en', lv: 'g4', q: '“She is my teacher.”의 뜻은?', en: 'She is my teacher.', pic: '', a: '그녀는 내 선생님이에요.', w: ['그녀는 내 친구예요.', '그는 내 선생님이에요.', '그녀는 내 동생이에요.'] },
+  { s: 'en', lv: 'g4', q: '“It is cold.”의 뜻은?', en: 'It is cold.', pic: '', a: '추워요.', w: ['더워요.', '배고파요.', '졸려요.'] },
+  { s: 'en', lv: 'g4', q: '“Good afternoon.”의 뜻은?', en: 'Good afternoon.', pic: '', a: '좋은 오후예요.', w: ['좋은 아침이에요.', '잘 자요.', '안녕히 가세요.'] },
+
+  { s: 'sci', lv: 'k5', q: '물속에 사는 동물은?', pic: '', a: '🐟', w: ['🐶', '🐔'] },
+  { s: 'sci', lv: 'k5', q: '하늘을 나는 동물은?', pic: '', a: '🐦', w: ['🐟', '🐢'] },
+  { s: 'sci', lv: 'k5', q: '꽃이 피는 식물은?', pic: '', a: '🌷', w: ['🪨', '🚗'] },
+  { s: 'sci', lv: 'k5', q: '나무에서 자라는 열매는?', pic: '', a: '🍎', w: ['🥚', '🧦'] },
+  { s: 'sci', lv: 'k5', q: '낮에 밝게 빛나는 것은?', pic: '', a: '☀️', w: ['🌙', '⭐'] },
+  { s: 'sci', lv: 'k5', q: '밤하늘에서 볼 수 있는 것은?', pic: '', a: '🌙', w: ['🍎', '🌷'] },
+  { s: 'sci', lv: 'k5', q: '비가 올 때 쓰는 것은?', pic: '', a: '☂️', w: ['🕶️', '🧦'] },
+  { s: 'sci', lv: 'k5', q: '마실 수 있는 것은?', pic: '', a: '🥛', w: ['🧦', '⚽'] },
+  { s: 'sci', lv: 'k5', q: '씨앗에서 자라는 것은?', pic: '', a: '🌱', w: ['🥄', '🚲'] },
+  { s: 'sci', lv: 'k5', q: '다리가 네 개인 동물은?', pic: '', a: '🐶', w: ['🐟', '🐦'] },
+  { s: 'sci', lv: 'k5', q: '알을 낳는 동물은?', pic: '', a: '🐔', w: ['🐱', '🐶'] },
+  { s: 'sci', lv: 'k5', q: '풀을 먹는 동물은?', pic: '', a: '🐰', w: ['🦁', '🐱'] },
+  { s: 'sci', lv: 'k5', q: '단단한 것은?', pic: '', a: '🪨', w: ['☁️', '💧'] },
+  { s: 'sci', lv: 'k5', q: '얼음은 무엇이 얼어 만들어질까요?', pic: '', a: '💧', w: ['🔥', '🌬️'] },
+  { s: 'sci', lv: 'k5', q: '불을 끄는 데 쓰는 것은?', pic: '', a: '💧', w: ['🧸', '🍞'] },
+  { s: 'sci', lv: 'k5', q: '자석에 붙는 물건은?', pic: '', a: '📎', w: ['🍌', '🧸'] },
+  { s: 'sci', lv: 'k5', q: '소리를 들을 때 쓰는 몸은?', pic: '', a: '👂', w: ['👃', '👣'] },
+  { s: 'sci', lv: 'k5', q: '냄새를 맡을 때 쓰는 몸은?', pic: '', a: '👃', w: ['👂', '🦶'] },
+  { s: 'sci', lv: 'k5', q: '볼 때 쓰는 몸은?', pic: '', a: '👀', w: ['👂', '👃'] },
+  { s: 'sci', lv: 'k5', q: '빛을 내는 것은?', pic: '', a: '🔦', w: ['🥄', '🧦'] },
+  { s: 'sci', lv: 'k5', q: '내 얼굴을 비춰 볼 수 있는 것은?', pic: '', a: '🪞', w: ['📘', '🧦'] },
+  { s: 'sci', lv: 'k5', q: '물에 사는 동물은?', pic: '', a: '🐙', w: ['🐈', '🐓'] },
+  { s: 'sci', lv: 'k5', q: '잎이 달린 식물은?', pic: '', a: '🌿', w: ['🍽️', '🚌'] },
+  { s: 'sci', lv: 'k5', q: '새끼를 낳는 동물은?', pic: '', a: '🐱', w: ['🐔', '🐟'] },
+  { s: 'sci', lv: 'k5', q: '물방울이 모여 내리는 것은?', pic: '', a: '🌧️', w: ['🌈', '☀️'] },
+
+  { s: 'sci', lv: 'k6', q: '식물이 자라는 데 필요한 것은?', pic: '', a: '물', w: ['장난감', '신발'] },
+  { s: 'sci', lv: 'k6', q: '식물의 잎은 보통 무슨 색일까요?', pic: '', a: '초록색', w: ['파란색', '분홍색'] },
+  { s: 'sci', lv: 'k6', q: '꽃이 진 뒤 씨가 생길 수 있는 부분은?', pic: '', a: '열매', w: ['돌', '구름'] },
+  { s: 'sci', lv: 'k6', q: '병아리는 무엇에서 나올까요?', pic: '', a: '알', w: ['씨앗', '열매'] },
+  { s: 'sci', lv: 'k6', q: '올챙이가 자라면 무엇이 될까요?', pic: '', a: '개구리', w: ['나비', '병아리'] },
+  { s: 'sci', lv: 'k6', q: '나비는 처음에 무엇에서 나올까요?', pic: '', a: '알', w: ['돌', '씨앗'] },
+  { s: 'sci', lv: 'k6', q: '물은 차가워져 얼면 무엇이 될까요?', pic: '', a: '얼음', w: ['수증기', '모래'] },
+  { s: 'sci', lv: 'k6', q: '얼음이 녹으면 무엇이 될까요?', pic: '', a: '물', w: ['흙', '연기'] },
+  { s: 'sci', lv: 'k6', q: '젖은 옷이 햇볕에 마르는 까닭은?', pic: '', a: '물이 증발해서', w: ['물이 얼어서', '옷이 녹아서'] },
+  { s: 'sci', lv: 'k6', q: '비가 내릴 때 하늘에 있는 것은?', pic: '', a: '구름', w: ['돌', '풀'] },
+  { s: 'sci', lv: 'k6', q: '자석에 잘 붙는 것은?', pic: '', a: '철 클립', w: ['나무젓가락', '종이'] },
+  { s: 'sci', lv: 'k6', q: '자석의 같은 극끼리는 어떻게 될까요?', pic: '', a: '밀어내요', w: ['끌어당겨요', '녹아요'] },
+  { s: 'sci', lv: 'k6', q: '소리를 듣는 기관은?', pic: '', a: '귀', w: ['코', '팔'] },
+  { s: 'sci', lv: 'k6', q: '빛이 물체에 막혀 생기는 것은?', pic: '', a: '그림자', w: ['소리', '냄새'] },
+  { s: 'sci', lv: 'k6', q: '자석에 붙지 않는 것은?', pic: '', a: '나무 블록', w: ['철 못', '철 클립'] },
+  { s: 'sci', lv: 'k6', q: '물에 뜨는 물체는?', pic: '', a: '나무 조각', w: ['철 못', '돌'] },
+  { s: 'sci', lv: 'k6', q: '물에 가라앉는 물체는?', pic: '', a: '돌', w: ['나무 조각', '빈 플라스틱 병'] },
+  { s: 'sci', lv: 'k6', q: '흙 속에서 자라는 식물의 부분은?', pic: '', a: '뿌리', w: ['꽃잎', '열매'] },
+  { s: 'sci', lv: 'k6', q: '강아지는 자라서 어떤 동물이 될까요?', pic: '', a: '개', w: ['고양이', '토끼'] },
+  { s: 'sci', lv: 'k6', q: '물체의 무게를 잴 때 쓰는 도구는?', pic: '', a: '저울', w: ['거울', '자석'] },
+  { s: 'sci', lv: 'k6', q: '물에 녹지 않는 가루는?', pic: '', a: '모래', w: ['소금', '설탕'] },
+  { s: 'sci', lv: 'k6', q: '땅속 층이 쌓여 생기는 것은?', pic: '', a: '지층', w: ['그림자', '구름'] },
+  { s: 'sci', lv: 'k6', q: '옛날 생물의 흔적이 돌에 남은 것은?', pic: '', a: '화석', w: ['자석', '얼음'] },
+  { s: 'sci', lv: 'k6', q: '땅이 흔들리는 자연 현상은?', pic: '', a: '지진', w: ['무지개', '이슬'] },
+
+  { s: 'sci', lv: 'g4', q: '식물이 싹트는 데 필요한 조건으로 알맞은 것은?', pic: '', a: '물과 알맞은 온도', w: ['빛만 있으면 됨', '흙이 꼭 있어야 함', '소리가 필요함'] },
+  { s: 'sci', lv: 'g4', q: '식물의 뿌리가 하는 일은?', pic: '', a: '물을 흡수하고 식물을 지지함', w: ['씨를 만듦', '꽃가루를 옮김', '빛을 반사함'] },
+  { s: 'sci', lv: 'g4', q: '식물의 줄기가 하는 일은?', pic: '', a: '잎과 꽃을 지지함', w: ['땅속 물을 얼림', '씨앗을 움직이게 함', '햇빛을 없앰'] },
+  { s: 'sci', lv: 'g4', q: '식물의 잎이 주로 하는 일은?', pic: '', a: '양분을 만듦', w: ['물을 얼림', '땅을 흔듦', '돌을 만듦'] },
+  { s: 'sci', lv: 'g4', q: '씨앗이 싹트면 가장 먼저 나오는 부분은 보통?', pic: '', a: '뿌리', w: ['꽃', '열매', '꽃가루'] },
+  { s: 'sci', lv: 'g4', q: '식물의 한살이 순서로 알맞은 것은?', pic: '', a: '씨앗-싹-자란 식물-꽃과 열매', w: ['꽃-씨앗-싹-돌', '열매-뿌리-알-꽃', '싹-돌-열매-씨앗'] },
+  { s: 'sci', lv: 'g4', q: '민들레 씨가 멀리 퍼지는 데 도움을 주는 것은?', pic: '', a: '바람', w: ['자석', '거울', '그림자'] },
+  { s: 'sci', lv: 'g4', q: '도꼬마리 열매가 동물의 털에 붙어 퍼지는 까닭은?', pic: '', a: '갈고리처럼 생긴 부분이 있어서', w: ['열매가 물에 녹아서', '열매가 소리를 내서', '열매가 빛을 내서'] },
+  { s: 'sci', lv: 'g4', q: '나비의 한살이 순서로 알맞은 것은?', pic: '', a: '알-애벌레-번데기-어른벌레', w: ['알-씨앗-번데기-꽃', '애벌레-알-열매-어른벌레', '번데기-돌-알-애벌레'] },
+  { s: 'sci', lv: 'g4', q: '개구리의 한살이에서 알에서 나온 것은?', pic: '', a: '올챙이', w: ['애벌레', '번데기', '병아리'] },
+  { s: 'sci', lv: 'g4', q: '새끼를 낳아 젖을 먹여 기르는 동물은?', pic: '', a: '포유류', w: ['곤충', '물고기', '양서류'] },
+  { s: 'sci', lv: 'g4', q: '물고기가 물속에서 숨 쉴 때 주로 쓰는 기관은?', pic: '', a: '아가미', w: ['허파', '깃털', '더듬이'] },
+  { s: 'sci', lv: 'g4', q: '새의 몸을 덮고 있는 것은?', pic: '', a: '깃털', w: ['비늘', '털실', '껍질'] },
+  { s: 'sci', lv: 'g4', q: '오리가 물에서 헤엄치기 쉬운 까닭은?', pic: '', a: '발가락 사이에 물갈퀴가 있어서', w: ['날개가 없어서', '비늘이 있어서', '꼬리가 없어서'] },
+  { s: 'sci', lv: 'g4', q: '물체의 무게를 재는 도구는?', pic: '', a: '저울', w: ['온도계', '자', '나침반'] },
+  { s: 'sci', lv: 'g4', q: '양팔저울에서 두 쪽이 수평이면 알 수 있는 것은?', pic: '', a: '두 물체의 무게가 같음', w: ['두 물체의 색이 같음', '한 물체가 자석임', '두 물체의 부피가 같음'] },
+  { s: 'sci', lv: 'g4', q: '물에 뜨는 물체는?', pic: '', a: '나무 조각', w: ['철 못', '돌', '유리구슬'] },
+  { s: 'sci', lv: 'g4', q: '물에 가라앉는 물체는?', pic: '', a: '철 못', w: ['나무 조각', '코르크', '빈 플라스틱 병'] },
+  { s: 'sci', lv: 'g4', q: '모래와 자갈을 크기 차이로 나눌 때 쓰는 도구는?', pic: '', a: '체', w: ['거울', '자석', '온도계'] },
+  { s: 'sci', lv: 'g4', q: '물에 녹은 소금을 물과 분리하는 방법은?', pic: '', a: '물을 증발시키기', w: ['체로 거르기', '자석으로 끌기', '손으로 줍기'] },
+  { s: 'sci', lv: 'g4', q: '철가루와 모래를 분리할 때 쓸 수 있는 것은?', pic: '', a: '자석', w: ['거울', '체온계', '돋보기'] },
+  { s: 'sci', lv: 'g4', q: '지층은 주로 무엇이 쌓여 만들어질까요?', pic: '', a: '퇴적물', w: ['구름', '햇빛', '바람 소리'] },
+  { s: 'sci', lv: 'g4', q: '지층에서 보통 아래쪽 층은 위쪽 층보다?', pic: '', a: '먼저 쌓였어요', w: ['나중에 쌓였어요', '항상 더 부드러워요', '생물이 살아요'] },
+  { s: 'sci', lv: 'g4', q: '화석이란 무엇일까요?', pic: '', a: '옛 생물의 몸이나 흔적이 남은 것', w: ['새로 생긴 씨앗', '녹은 돌', '비에 젖은 흙'] },
+  { s: 'sci', lv: 'g4', q: '화석으로 알 수 있는 것은?', pic: '', a: '옛날에 살았던 생물', w: ['내일 날씨', '지금의 소리 크기', '물체의 무게'] },
+  { s: 'sci', lv: 'g4', q: '화산에서 땅 위로 나오는 뜨거운 액체 암석은?', pic: '', a: '용암', w: ['얼음', '모래', '빗물'] },
+  { s: 'sci', lv: 'g4', q: '지진이 일어날 때 안전한 행동은?', pic: '', a: '튼튼한 책상 아래로 들어가 몸을 보호하기', w: ['창문 가까이에 서기', '엘리베이터 타기', '높은 곳에 올라가기'] },
+  { s: 'sci', lv: 'g4', q: '그림자가 생기려면 필요한 것은?', pic: '', a: '빛과 빛을 가리는 물체', w: ['소리와 물', '자석과 철', '얼음과 열'] },
+  { s: 'sci', lv: 'g4', q: '손전등을 물체에 가까이 하면 그림자는 보통 어떻게 될까요?', pic: '', a: '더 커져요', w: ['더 작아져요', '사라져요', '색이 파래져요'] },
+  { s: 'sci', lv: 'g4', q: '거울에서 빛이 튕겨 나가는 현상은?', pic: '', a: '빛의 반사', w: ['물의 증발', '소리의 진동', '자석의 끌림'] },
+  { s: 'sci', lv: 'g4', q: '물이 얼어 얼음이 되면 부피는?', pic: '', a: '늘어나요', w: ['줄어들어요', '그대로예요', '사라져요'] },
+  { s: 'sci', lv: 'g4', q: '얼음이 녹아 물이 되면 무게는?', pic: '', a: '변하지 않아요', w: ['늘어나요', '줄어들어요', '없어져요'] },
+  { s: 'sci', lv: 'g4', q: '물이 수증기로 변하는 변화는?', pic: '', a: '증발', w: ['응결', '얼기', '녹기'] },
+  { s: 'sci', lv: 'g4', q: '차가운 컵 겉에 물방울이 맺히는 것은?', pic: '', a: '수증기가 물로 변해서', w: ['컵에서 물이 새서', '컵이 녹아서', '물이 얼어서'] },
+  { s: 'sci', lv: 'g4', q: '햇빛으로 바닷물이 증발해 생긴 수증기는 어디로 갈까요?', pic: '', a: '공기 중으로 올라가요', w: ['땅속 깊이만 들어가요', '돌로 변해요', '자석에 붙어요'] },
+  { s: 'sci', lv: 'g4', q: '구름 속 물방울이 커지고 무거워져 떨어지면?', pic: '', a: '비가 와요', w: ['지진이 나요', '화석이 돼요', '자석이 돼요'] },
+  { s: 'sci', lv: 'g4', q: '자석의 서로 다른 극끼리는 어떻게 될까요?', pic: '', a: '서로 끌어당겨요', w: ['서로 밀어내요', '서로 녹아요', '서로 증발해요'] },
+  { s: 'sci', lv: 'g4', q: '자석의 같은 극끼리는 어떻게 될까요?', pic: '', a: '서로 밀어내요', w: ['서로 끌어당겨요', '서로 얼어요', '서로 투명해져요'] },
+  { s: 'sci', lv: 'g4', q: '자석에 잘 붙는 물질은?', pic: '', a: '철', w: ['나무', '종이', '고무'] },
+  { s: 'sci', lv: 'g4', q: '소리를 내는 물체에서 일어나는 것은?', pic: '', a: '떨림', w: ['얼음', '증발', '그림자'] }
+];
+
+// ---- 수학·영어·과학을 번갈아 낸다 ----
+const SUBJ = ['math', 'en', 'sci'], SUBJ_NAME = { math: '🔢 수학', en: '🔤 영어', sci: '🔬 과학' };
+let quizTurn = 0; const bankUsed = new Set();
+function bankQuiz(subj, lv) {
+  const pool = BANK.filter(b => b.s === subj && b.lv === lv);
+  let cand = pool.filter(b => !bankUsed.has(b));
+  if (!cand.length) { pool.forEach(b => bankUsed.delete(b)); cand = pool; }   // 다 나왔으면 처음부터 다시
+  const b = pickOne(cand); bankUsed.add(b);
+  return { q: b.q, pic: b.pic || '', ans: b.a, ch: shuffle([b.a, ...b.w]), en: b.en };
+}
+function makeQuiz() {
+  const lv = quizLevel(), subj = SUBJ[quizTurn++ % 3];
+  const q = subj === 'math' ? (lv === 'g4' ? quizG4() : lv === 'k6' ? quizK6() : quizK5()) : bankQuiz(subj, lv);
+  q.subj = subj; q.lv = lv; return q;
+}
+// 문제 읽어 주기 (글을 못 읽는 동생들을 위해)
+const canSpeak = 'speechSynthesis' in window;
+const plainText = h => h.replace(/<span class="fr"><i>(\d+)<\/i><i>(\d+)<\/i><\/span>/g, ' $2분의 $1 ').replace(/<br>/g, ' ').replace(/<[^>]+>/g, '').replace(/[“”"]/g, '');
+function speakQuiz(q) {
+  if (!canSpeak || !save.sound || !q) return;
+  const ss = speechSynthesis; ss.cancel();
+  const say = (t, lang, rate) => { const u = new SpeechSynthesisUtterance(t); u.lang = lang; u.rate = rate; ss.speak(u); };
+  if (q.en) say(q.en, 'en-US', 0.8);
+  say(plainText(q.q).replace(/\+/g, ' 더하기 ').replace(/ - /g, ' 빼기 ').replace(/×/g, ' 곱하기 ').replace(/÷/g, ' 나누기 ').replace(/= \?/g, ' 는?').replace(/…/g, ' '), 'ko-KR', 1);
+  if (q.en) say(q.en, 'en-US', 0.8);
+}
+const stopSpeak = () => { if (canSpeak) speechSynthesis.cancel(); };
+
 let quiz = null; const quizStats = { n: 0, first: 0 };
 function openQuiz(p) {
   state = 'quiz'; setTouch(false); for (const k in keys) keys[k] = false; pl.jumpBuf = 0;
-  const q = (save.math === 'k6' ? quizK6 : quizG4)();
+  const q = makeQuiz();
   q.ans = String(q.ans); q.ch = q.ch.map(String); q.tries = 0; q.p = p; q.done = false; quiz = q;
   quizStats.n++;
-  $('quiz-head').textContent = `🧮 수학 퀴즈 (${p.i}칸) · 맞히면 계속 갈 수 있어요!`;
+  $('quiz-head').textContent = `${SUBJ_NAME[q.subj]} 퀴즈 · ${LV_NAME[q.lv]} 문제 (${p.i}칸)`;
   $('quiz-q').innerHTML = q.q; $('quiz-pic').textContent = q.pic || ''; $('quiz-msg').textContent = '';
   const box = $('quiz-ch'); box.innerHTML = '';
   box.style.gridTemplateColumns = q.ch.length === 3 ? '1fr 1fr 1fr' : '1fr 1fr';
   q.ch.forEach((c, k) => {
     const b = document.createElement('button'); b.className = 'qbtn';
     b.innerHTML = (isTouch ? '' : `<small>${k + 1}</small>`) + c;
+    if (plainText(c).length > 6) b.classList.add('long');   // 긴 보기는 글자를 작게
     b.onclick = () => answerQuiz(b, c);
     box.appendChild(b);
   });
+  $('btn-say').style.display = canSpeak ? '' : 'none';
   show('quiz'); Music.set('menu');
+  if (q.lv !== 'g4' || q.en) setTimeout(() => { if (quiz === q) speakQuiz(q); }, 300);
 }
 function answerQuiz(btn, val) {
   const q = quiz;
   if (state !== 'quiz' || !q || q.done || btn.classList.contains('no')) return;
   if (val === q.ans) {
-    q.done = true; btn.classList.add('yes'); SFX.right();
+    q.done = true; btn.classList.add('yes'); SFX.right(); stopSpeak();
     if (q.tries === 0) quizStats.first++;
     $('quiz-msg').textContent = pickOne(['정답! 🎉', '딩동댕! 최고예요! 👍', '맞았어요! 🌟']);
     setTimeout(() => closeQuiz(q), 900);
@@ -1358,7 +1761,7 @@ function answerQuiz(btn, val) {
 }
 function closeQuiz(q) {
   if (state !== 'quiz' || quiz !== q) return;   // 그 사이에 그만두었으면 아무것도 안 함
-  quiz = null; show(null); state = 'play'; setTouch(true);
+  quiz = null; stopSpeak(); show(null); state = 'play'; setTouch(true);
   pl.landWait = Math.max(pl.landWait, 0.4); pl.jumpBuf = 0;
   reachCheck(q.p);
 }
@@ -1377,7 +1780,7 @@ function setTouch(on) {
 }
 function updateHud() {
   const z = Math.min(9, Math.floor(pl.maxIdx / ZONE_LEN));
-  $('hud-stage').textContent = `스테이지 ${stage} · ${ZONES[z].icon} ${ZONES[z].name}${save.math !== 'off' ? ' · 🧮' : ''}`;
+  $('hud-stage').textContent = `스테이지 ${stage} · ${ZONES[z].icon} ${ZONES[z].name}${quizOn() ? ' · 📚' : ''}`;
   $('bar-fill').style.width = (pl.maxIdx / STEPS * 100) + '%';
   $('bar-text').textContent = `${pl.maxIdx} / ${STEPS}칸`;
   $('hud-falls').textContent = `💧 ${falls}`;
@@ -1398,10 +1801,11 @@ function renderPreviews() {
   });
   r.dispose(); r.forceContextLoss();
   const box = $('char-cards'); box.innerHTML = '';
-  CHARS.forEach((c, k) => {
+  CHAR_ORDER.forEach(k => {
+    const c = CHARS[k];
     const b = document.createElement('button'); b.className = 'card' + (save.char === k ? ' sel' : '');
     b.innerHTML = `<img src="${urls[k]}" alt=""><b>${c.name}</b><small>${c.desc}</small>`;
-    b.onclick = () => { SFX.click(); save.char = k; persist(); show('mode'); };
+    b.onclick = () => { SFX.click(); save.char = k; persist(); mathSel(); show('mode'); };
     box.appendChild(b);
   });
 }
@@ -1425,7 +1829,7 @@ function buildStageGrid() {
     };
     g.appendChild(b);
   }
-  $('reward').textContent = '스테이지마다 캐릭터가 더 멋져져요!';
+  $('reward').textContent = `스테이지마다 캐릭터가 더 멋져져요! · 🐾 친구 도감 ${save.mons.length}/${MONS.length}`;
 }
 
 function buildLegend() {
@@ -1434,6 +1838,7 @@ function buildLegend() {
 
 function goMenu() {
   state = 'menu'; $('hud').classList.remove('show'); setTouch(false);
+  clearTimeout(bannerTimer); $('banner').classList.remove('on');
   if (ch) { ch.root.removeFromParent(); disposeTree(ch.root); ch = null; }
   shadow.visible = false; pointer.visible = false;
   stage = 1; buildWorld(1);
@@ -1446,16 +1851,18 @@ function startStage(s, fromCp) {
   if (ch) { ch.root.removeFromParent(); disposeTree(ch.root); ch = null; }
   buildWorld(s);
   ch = buildCharacter(save.char, s); scene.add(ch.root);
-  T = 0; elapsed = 0; falls = 0; quiz = null; quizStats.n = 0; quizStats.first = 0;
+  T = 0; elapsed = 0; falls = 0; monsMet = []; quiz = null; quizStats.n = 0; quizStats.first = 0; quizTurn = ri(0, 2);
   weather = 'clear'; effWeather = 'clear'; wTimer = s === 1 ? 25 : 15 + Math.random() * 8;
   pl.maxIdx = fromCp || 0; curZone = Math.min(9, Math.floor(pl.maxIdx / ZONE_LEN));
   for (const p of P) if (p.type === 'check' && p.i <= pl.maxIdx && p.i > 0) { p.reached = true; p.mesh.userData.flagMat.color.set(0x38b000); }
+  // 이어하기: 체크포인트 아래에 사는 친구들은 이미 만난 것으로 (함께 따라옴)
+  for (const M of mons) if (M.p.i < pl.maxIdx) { M.got = true; monsMet.push(M); }
   resetPlatforms(); placeOn(pl.maxIdx);
   updateCamera(0, true);
   show(null); $('hud').classList.add('show'); setTouch(true);
   shadow.visible = true; pointer.visible = true; ch.root.visible = true;
   state = 'play'; Music.set(curZone >= 7 ? 'space' : 'play'); Music.vol(1);
-  const how = (isTouch ? (mode === 'easy' ? '점프 버튼(화면 아무 곳)으로 점프!' : '◀▶▲▼로 이동, 점프 버튼으로 점프!') : (mode === 'easy' ? '스페이스로 점프!' : '화살표로 이동, 스페이스로 점프!')) + ' 공중에서 한 번 더 = 이중 점프' + (save.math !== 'off' ? '<br>🧮 10칸마다 수학 퀴즈!' : '');
+  const how = (isTouch ? (mode === 'easy' ? '점프 버튼(화면 아무 곳)으로 점프!' : '◀▶▲▼로 이동, 점프 버튼으로 점프!') : (mode === 'easy' ? '스페이스로 점프!' : '화살표로 이동, 스페이스로 점프!')) + ' 공중에서 한 번 더 = 이중 점프' + (quizOn() ? `<br>📚 10칸마다 퀴즈! (${LV_NAME[quizLevel()]} 문제)` : '');
   showBanner(`스테이지 ${s}`, `${ZONES[curZone].icon} ${ZONES[curZone].name}${s > 1 ? ' · 새 보상: ' + REWARDS[s - 1] : ''}<br>${how}`);
 }
 
@@ -1470,8 +1877,9 @@ function showClear() {
   const m = Math.floor(elapsed / 60), sec = Math.round(elapsed % 60);
   $('clear-title').textContent = stage === STAGES ? '🎉 모든 스테이지 클리어! 🎉' : `스테이지 ${stage} 클리어!`;
   $('clear-stars').textContent = '★'.repeat(starsN) + '☆'.repeat(3 - starsN);
-  $('clear-info').innerHTML = `걸린 시간 ${m}분 ${sec}초 · 떨어진 횟수 ${falls}번` + (quizStats.n ? `<br>🧮 수학 퀴즈 ${quizStats.n}문제 중 ${quizStats.first}문제를 한 번에 맞혔어요!` : '');
+  $('clear-info').innerHTML = `걸린 시간 ${m}분 ${sec}초 · 떨어진 횟수 ${falls}번` + (quizStats.n ? `<br>📚 퀴즈 ${quizStats.n}문제 중 ${quizStats.first}문제를 한 번에 맞혔어요!` : '');
   setTimeout(() => { if (state === 'clear') Music.set('menu'); }, 2500);
+  if (monsMet.length) $('clear-info').innerHTML += `<br>🐾 만난 친구: ${monsMet.map(M => MONS[M.k].icon + MONS[M.k].name).join(' ')} (도감 ${save.mons.length}/${MONS.length})`;
   $('clear-reward').textContent = stage < STAGES ? `다음 스테이지 보상: ${REWARDS[stage]} ✨` : '시우는 우주 최고의 점프왕! 👑';
   $('btn-next').style.display = stage < STAGES ? '' : 'none';
   show('clear');
@@ -1491,9 +1899,10 @@ const musicLabel = () => document.querySelectorAll('.btn-music').forEach(b => b.
 document.querySelectorAll('.btn-music').forEach(b => b.onclick = () => { save.music = !save.music; persist(); musicLabel(); if (save.music) { audio(); Music.next = 0; }
   if (Music.out) { const g = Music.out.gain; g.cancelScheduledValues(actx.currentTime); g.setValueAtTime(save.music ? (Music.want ?? 1) : 0, actx.currentTime); }   // 끄면 바로 조용히
   SFX.click(); });
-const mathSel = () => document.querySelectorAll('[data-math]').forEach(b => b.classList.toggle('sel', b.dataset.math === (save.math || 'off')));
+const mathSel = () => { document.querySelectorAll('[data-math]').forEach(b => b.classList.toggle('sel', b.dataset.math === save.math)); $('quiz-who').textContent = quizOn() ? `지금 캐릭터: ${CHARS[save.char].name} → ${LV_NAME[quizLevel()]} 문제` : '퀴즈 없이 점프만 해요'; };
 document.querySelectorAll('[data-math]').forEach(b => b.onclick = () => { SFX.click(); save.math = b.dataset.math; persist(); mathSel(); });
-$('btn-quiz-quit').onclick = () => { quiz = null; goMenu(); buildStageGrid(); show('stage'); };
+$('btn-say').onclick = () => { audio(); speakQuiz(quiz); };
+$('btn-quiz-quit').onclick = () => { quiz = null; stopSpeak(); goMenu(); buildStageGrid(); show('stage'); };
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { SFX.click(); save.mode = b.dataset.mode; mode = save.mode; persist(); buildStageGrid(); show('stage'); });
 $('btn-pause').onclick = () => togglePause();
 $('btn-continue').onclick = () => togglePause();
