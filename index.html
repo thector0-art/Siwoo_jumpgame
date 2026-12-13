@@ -122,7 +122,7 @@
 <div id="scr-mode" class="screen">
   <h2>모드를 골라요</h2>
   <div class="panel" style="max-width:640px">
-    <b>📚 퀴즈 (수학·영어·과학)</b> <small style="opacity:.9">— 10칸(체크포인트)마다 문제를 맞혀야 계속 갈 수 있어요. 난이도는 고른 캐릭터 나이에 맞춰요 (시우 초4 · 연우 6살 · 린우 5살)</small>
+    <b>📚 퀴즈 (수학·영어·과학)</b> <small style="opacity:.9">— 10칸(체크포인트)마다 문제를 맞혀야 계속 갈 수 있어요. 난이도는 고른 캐릭터에 맞춰요 (시우·네모·픽셀·포포 초6 · 연우 7살 · 린우 6살)</small>
     <div class="mrow">
       <button class="mopt" data-math="off">끄기</button>
       <button class="mopt" data-math="on">📚 켜기</button>
@@ -253,9 +253,9 @@ const CHARS = [
   { name: '네모', desc: '블록으로 만든<br>씩씩한 친구' },
   { name: '픽셀', desc: '네모 머리<br>큐브 탐험가' },
   { name: '포포', desc: '초록 모자<br>점프 영웅' },
-  { name: '시우', desc: '10살 형아<br>📚 초등 4학년 문제', lv: 'g4' },
-  { name: '연우', desc: '6살 동생<br>📚 6살 문제', lv: 'k6' },
-  { name: '린우', desc: '5살 막내<br>📚 5살 문제', lv: 'k5' },
+  { name: '시우', desc: '10살 형아<br>📚 초등 6학년 문제', lv: 'g6' },
+  { name: '연우', desc: '6살 동생<br>📚 7살 문제 · 🛟 가장자리에서 멈춰요', lv: 'k7', safe: true },
+  { name: '린우', desc: '5살 막내<br>📚 6살 문제 · 🛟 가장자리에서 멈춰요', lv: 'k6', safe: true },
 ];
 const CHAR_ORDER = [3, 4, 5, 0, 1, 2];   // 고르는 화면에 보이는 순서 (아이들 먼저)
 // 아이 캐릭터 모습 (sc = 키)
@@ -264,9 +264,9 @@ const KIDS = [
   { sc: 0.86, hair: 0x3e2723, shirt: 0x43a047, pants: 0x1565c0, shoe: 0xfdd835, badge: '⭐', badgeBg: '#ffffff' },                  // 연우
   { sc: 0.8,  hair: 0x4e342e, shirt: 0xffffff, pants: 0xec407a, shoe: 0xf06292, badge: '💗', badgeBg: '#ffe4ec', girl: true },     // 린우
 ];
-// 캐릭터별 퀴즈 난이도 (예전 캐릭터는 초등 4학년)
-const quizLevel = () => CHARS[save.char].lv || 'g4';
-const LV_NAME = { g4: '초등 4학년', k6: '6살', k5: '5살' };
+// 캐릭터별 퀴즈 난이도 (예전 캐릭터는 초등 6학년)
+const quizLevel = () => CHARS[save.char].lv || 'g6';
+const LV_NAME = { g6: '초등 6학년', k7: '7살', k6: '6살' };
 const REWARDS = ['기본 모습', '빨간 스카프', '멋진 망토', '빛나는 신발', '황금 어깨 갑옷', '반짝이 발자국', '천사 날개', '황금 왕관', '빛의 오라', '무지개 후광'];
 const LEGEND = [
   ['#6ab04c', '보통 발판', '안전해요'],
@@ -1151,6 +1151,15 @@ function meetMon(M) {
   showBanner(`${D.icon} ${D.name}`, first ? '새 친구가 됐어요! 도감에 등록! 📖' : '친구가 됐어요! 함께 가요');
 }
 
+// 발판 가장자리(0.12 안쪽)를 넘지 않게 중심 쪽으로 되돌린다
+function keepOnPlat(p) {
+  if (!p.solid || inside(p, pl.pos.x, pl.pos.z, -0.12)) return;
+  // 중심에서 바깥으로 가는 길 위에서, 가장자리 안쪽 가장 먼 곳으로 되돌린다 (속도는 그대로 두어 가장자리에서 뛰어도 힘이 남는다)
+  const dx = pl.pos.x - p.cx, dz = pl.pos.z - p.cz; let lo = 0, hi = 1;
+  for (let k = 0; k < 14; k++) { const m = (lo + hi) / 2; if (inside(p, p.cx + dx * m, p.cz + dz * m, -0.12)) lo = m; else hi = m; }
+  pl.pos.x = p.cx + dx * lo; pl.pos.z = p.cz + dz * lo;
+}
+
 function pressJump() { pl.jumpBuf = 0.15; pl.holdBuf = false; }
 // 떨어지는 중이고 바로 아래(0.5 이내)에 밟을 발판이 있으면 '곧 착지'
 function aboutToLand() {
@@ -1228,7 +1237,7 @@ function step(dt) {
   }
 
   // 이동
-  const prevY = pl.pos.y;
+  const prevY = pl.pos.y;   // (연우·린우는 아래 '착지 검사' 앞에서 가장자리를 지킨다)
   if (!pl.onGround) pl.vel.y -= GRAV * dt;
   pl.pos.x += pl.vel.x * dt; pl.pos.z += pl.vel.z * dt;
   if (!pl.onGround) pl.pos.y += pl.vel.y * dt;
@@ -1236,6 +1245,9 @@ function step(dt) {
   // 가운데 탑에 부딪히면 밀어냄
   const rr = Math.hypot(pl.pos.x, pl.pos.z);
   if (rr < 2.6 && rr > 0.001) { pl.pos.x *= 2.6 / rr; pl.pos.z *= 2.6 / rr; }
+
+  // 연우·린우: 걸어서는 발판 가장자리에서 멈춘다 (점프하다 놓치면 그대로 떨어짐)
+  if (pl.onGround && pl.plat && CHARS[save.char].safe) keepOnPlat(pl.plat);
 
   // 착지 검사
   if (!pl.onGround && pl.vel.y <= 0) {
@@ -1462,75 +1474,103 @@ function shapeQuiz(n) {
   const SH = shuffle([['동그라미는', shp('●', '#ff4d6d')], ['세모는', shp('▲', '#ffd23f')], ['네모는', shp('■', '#7CFC00')], ['별은', shp('★', '#ffffff')]]).slice(0, n), t = pickOne(SH);
   return { q: `${t[0]} 어느 것일까요?`, pic: '', ans: t[1], ch: SH.map(x => x[1]) };
 }
-// 5살: 5까지 세기, 더 많은 쪽, 모양, 색깔, 아주 쉬운 더하기 (보기는 3개 이하)
-function quizK5() {
-  const e = pickOne(EMO), kind = ri(0, 4);
-  if (kind === 0) { const n = ri(1, 5); return { q: '모두 몇 개일까요?', pic: e.repeat(n), ans: n, ch: nearChoices(n, 3, [1, 2], 1, 6) }; }
-  if (kind === 1) { const a = ri(1, 5); let b; do b = ri(1, 5); while (b === a); return { q: '어느 쪽이 더 많을까요?', pic: '', ans: e.repeat(Math.max(a, b)), ch: shuffle([e.repeat(a), e.repeat(b)]) }; }
-  if (kind === 2) return shapeQuiz(3);
-  if (kind === 3) {
-    const dot = col => `<span style="display:inline-block;width:1.2em;height:1.2em;border-radius:50%;background:${col};border:4px solid #fff;vertical-align:middle"></span>`;
-    const CO = shuffle([['빨간색은', '#ff3b3b'], ['노란색은', '#ffd23f'], ['파란색은', '#1565c0'], ['초록색은', '#2e7d32']]).slice(0, 3), t = pickOne(CO);
-    return { q: `${t[0]} 어느 것일까요?`, pic: '', ans: dot(t[1]), ch: CO.map(x => dot(x[1])) };
-  }
-  const a = ri(1, 3), b = ri(1, 5 - a);
-  return { q: '모두 몇 개가 될까요?', pic: `${e.repeat(a)} ➕ ${e.repeat(b)}`, ans: a + b, ch: nearChoices(a + b, 3, [1], 1, 6) };
+// 7살(초등 1학년 수준): 20까지 덧셈·뺄셈, 10 만들기, 수 비교, 뛰어세기, 시계(정각), 세기, 모양
+const CLK = ['🕛', '🕐', '🕑', '🕒', '🕓', '🕔', '🕕', '🕖', '🕗', '🕘', '🕙', '🕚'];
+function quizK7() {
+  const e = pickOne(EMO), kind = ri(0, 7);
+  if (kind === 0) { const a = ri(3, 12), b = ri(2, 20 - a); return { q: `${a} + ${b} = ?`, pic: '', ans: a + b, ch: nearChoices(a + b, 3, [1, 2, 3], 1, 20) }; }
+  if (kind === 1) { const a = ri(6, 20), b = ri(2, a - 1); return { q: `${a} - ${b} = ?`, pic: '', ans: a - b, ch: nearChoices(a - b, 3, [1, 2, 3], 0, 20) }; }
+  if (kind === 2) { const a = ri(1, 9); return { q: `${a} + □ = 10<br><small style="font-size:.5em">(□에 알맞은 수는?)</small>`, pic: '', ans: 10 - a, ch: nearChoices(10 - a, 3, [1, 2], 0, 10) }; }
+  if (kind === 3) { const a = ri(10, 50); let b; do b = ri(10, 50); while (b === a); const big = Math.random() < 0.5;
+    return { q: big ? '더 큰 수는 어느 것일까요?' : '더 작은 수는 어느 것일까요?', pic: '', ans: big ? Math.max(a, b) : Math.min(a, b), ch: [a, b] }; }
+  if (kind === 4) { const st = pickOne([2, 5, 10]), s0 = st * ri(1, 3), ans = s0 + 3 * st;
+    return { q: `${s0}, ${s0 + st}, ${s0 + 2 * st}, □ ← 다음 수는?<br><small style="font-size:.5em">(${st}씩 커져요)</small>`, pic: '', ans, ch: nearChoices(ans, 3, [1, st], 1) }; }
+  if (kind === 5) { const h = ri(1, 12); return { q: '몇 시일까요?', pic: CLK[h % 12], ans: h + '시', ch: nearChoices(h, 3, [1, 2], 1, 12).map(v => v + '시') }; }
+  if (kind === 6) { const n = ri(6, 12); return { q: '모두 몇 개일까요?', pic: e.repeat(n), ans: n, ch: nearChoices(n, 3, [1, 2], 1, 14) }; }
+  return shapeQuiz(4);
 }
 
-// 초등 4학년: 곱셈·나눗셈, 나머지, 같은 분모 분수, 소수, 큰 수, 삼각형 각도
-function quizG4() {
-  const kind = ri(0, 7);
-  if (kind === 0) { const a = ri(12, 98), b = ri(3, 9), ans = a * b; return { q: `${a} × ${b} = ?`, ans, ch: nearChoices(ans, 4, [b, 10, 1, 2 * b], 1) }; }
-  if (kind === 1) { const a = ri(2, 9) * 100, b = ri(2, 9) * 10, ans = a * b;
-    return { q: `${fmtN(a)} × ${b} = ?`, ans, ch: shuffle([ans, ans * 10, ans / 10, ans + a]) }; }
-  if (kind === 2) { const b = ri(3, 9), q = ri(12, 99), a = b * q; return { q: `${a} ÷ ${b} = ?`, ans: q, ch: nearChoices(q, 4, [1, 2, 10], 1) }; }
-  if (kind === 3) { const b = ri(3, 9), q = ri(3, 9), r = ri(1, b - 1), a = b * q + r;
-    return { q: `${a} ÷ ${b} = ${q} … ?<br><small style="font-size:.5em">(나머지는?)</small>`, ans: r, ch: nearChoices(r, 4, [1, 2], 0, b + 2) }; }
-  if (kind === 4) {   // 분모가 같은 분수의 덧셈·뺄셈
-    const d = ri(5, 12), add = Math.random() < 0.5; let x, y, n;
-    if (add) { x = ri(1, d - 2); y = ri(1, d - 1 - x); n = x + y; } else { x = ri(3, d - 1); y = ri(1, x - 1); n = x - y; }
-    const wrongs = [frac(n + 1, d), frac(n > 1 ? n - 1 : n + 2, d), add ? frac(n, d + d) : frac(x + y, d)];
-    return { q: `${frac(x, d)} ${add ? '+' : '-'} ${frac(y, d)} = ?`, ans: frac(n, d), ch: shuffle([frac(n, d), ...wrongs]) };
+// 초등 6학년: 분수의 곱셈·나눗셈, 소수의 곱셈·나눗셈, 비율·백분율, 비례식, 평균, 최대공약수·최소공배수, 원, 부피·겉넓이, 각기둥
+const gcd = (a, b) => b ? gcd(b, a % b) : a;
+const wa = n => '2459'.includes(String(n).slice(-1)) ? '와' : '과';   // 숫자 뒤에 붙는 와/과
+const fr = (n, d) => { const g = gcd(n, d); n /= g; d /= g; return { n, d, t: d === 1 ? String(n) : frac(n, d) }; };
+function fracCh(n, d) {   // 분수 보기 4개 (약분한 모양으로)
+  const A = fr(n, d), seen = new Set([A.t]), out = [A.t];
+  const cand = [fr(A.n + 1, A.d), fr(A.n, A.d + 1), fr(Math.max(1, A.n - 1), A.d), fr(A.n * 2, A.d + 1), fr(A.n + 2, A.d), fr(A.n + A.d, A.d)];
+  for (const c of shuffle(cand)) if (out.length < 4 && !seen.has(c.t)) { seen.add(c.t); out.push(c.t); }
+  for (let k = 1; out.length < 4 && k < 50; k++) { const c = fr(A.n + k, A.d + 1); if (!seen.has(c.t)) { seen.add(c.t); out.push(c.t); } }
+  return { ans: A.t, ch: shuffle(out) };
+}
+const fmtT = v => String(+(+v).toFixed(3));
+function numCh(ans, cands, step, unit = '') {   // 숫자 보기 4개 (겹치지 않게, 단위 붙임)
+  const seen = new Set([fmtT(ans)]), out = [fmtT(ans)];
+  for (const c of shuffle(cands.slice())) { const t = fmtT(c); if (out.length < 4 && c > 0 && !seen.has(t)) { seen.add(t); out.push(t); } }
+  for (let k = 1; out.length < 4 && k < 60; k++) for (const g of [1, -1]) { const c = ans + g * k * step, t = fmtT(c); if (out.length < 4 && c > 0 && !seen.has(t)) { seen.add(t); out.push(t); } }
+  return { ans: fmtT(ans) + unit, ch: shuffle(out).map(v => v + unit) };
+}
+function quizG6() {
+  const kind = ri(0, 10);
+  if (kind === 0) {   // 분수 × 분수 / 분수 × 자연수
+    if (Math.random() < 0.7) { const b = ri(2, 9), a = ri(1, b - 1), d = ri(2, 9), c = ri(1, d - 1), r = fracCh(a * c, b * d); return { q: `${frac(a, b)} × ${frac(c, d)} = ?`, ans: r.ans, ch: r.ch }; }
+    const b = ri(2, 9), a = ri(1, b - 1), k = ri(2, 9), r = fracCh(a * k, b); return { q: `${frac(a, b)} × ${k} = ?`, ans: r.ans, ch: r.ch };
   }
-  if (kind === 5) { const a = ri(11, 95), b = ri(2, 9) * 10, ans = a + b;   // 예: 0.36 + 0.7
-    const wrong = [a + b / 10, ans + 10, ans - 1, ans + 100, ans - 10].filter(v => v !== ans && v > 0);
-    const ch = shuffle([ans, ...shuffle([...new Set(wrong)]).slice(0, 3)]).map(fmtH);
-    return { q: `${fmtH(a)} + ${fmtH(b)} = ?`, ans: fmtH(ans), ch }; }
-  if (kind === 6) { const a = ri(2, 9), b = ri(1, 9), ans = a * 10000 + b * 1000;
-    const ch = shuffle([ans, a * 1000 + b * 100, a * 100000 + b * 1000, a * 10000 + b * 100]).map(v => fmtN(v));
-    return { q: `10000이 ${a}개, 1000이 ${b}개인 수는?`, ans: fmtN(ans), ch }; }
-  const a = ri(30, 90), b = ri(30, 150 - a), c = 180 - a - b;
-  return { q: `삼각형의 두 각이 ${a}°, ${b}°예요.<br>나머지 한 각은?`, ans: c + '°', ch: nearChoices(c, 4, [5, 10, 20], 5, 170).map(v => v + '°') };
+  if (kind === 1) {   // 분수 ÷ 분수 / 분수 ÷ 자연수
+    if (Math.random() < 0.6) { const b = ri(2, 9), a = ri(1, b - 1), d = ri(2, 9), c = ri(1, d - 1), r = fracCh(a * d, b * c); return { q: `${frac(a, b)} ÷ ${frac(c, d)} = ?`, ans: r.ans, ch: r.ch }; }
+    const b = ri(2, 9), a = ri(1, b - 1), k = ri(2, 6), r = fracCh(a, b * k); return { q: `${frac(a, b)} ÷ ${k} = ?`, ans: r.ans, ch: r.ch };
+  }
+  if (kind === 2) {   // 소수의 곱셈
+    if (Math.random() < 0.5) { const a = ri(2, 9), b = ri(2, 9), ans = a * b / 100, r = numCh(ans, [ans * 10, ans / 10, ans + 0.1, ans - 0.1], 0.01); return { q: `${fmtT(a / 10)} × ${fmtT(b / 10)} = ?`, ans: r.ans, ch: r.ch }; }
+    let a10; do a10 = ri(11, 49); while (a10 % 10 === 0); const a = a10 / 10, k = ri(2, 9), ans = a * k, r = numCh(ans, [ans * 10, ans / 10, ans + 1, ans - 1, ans + 0.1], 0.1); return { q: `${fmtT(a)} × ${k} = ?`, ans: r.ans, ch: r.ch };
+  }
+  if (kind === 3) {   // 소수의 나눗셈
+    const q = ri(2, 12), dv = ri(2, 9) / 10, dd = q * dv * 1, r = numCh(q, [q * 10, q / 10, q + 1, q - 1, q + 2], 1);
+    return { q: `${fmtT(dd)} ÷ ${fmtT(dv)} = ?`, ans: r.ans, ch: r.ch };
+  }
+  if (kind === 4) {   // 백분율
+    if (Math.random() < 0.5) {
+      let total, pct; do { total = pickOne([20, 25, 40, 50, 80, 200]); pct = pickOne([10, 15, 20, 25, 30, 35, 40, 45, 60, 75, 80]); } while ((total * pct) % 100 !== 0);
+      const part = total * pct / 100, r = numCh(pct, [pct + 10, pct - 10, pct * 2, pct / 2, part], 5, '%');
+      return { q: `전체 ${total}명 중 ${part}명은 몇 %일까요?`, ans: r.ans, ch: r.ch };
+    }
+    let a, p; do { a = pickOne([20, 40, 60, 80, 100, 120, 200, 300]); p = pickOne([10, 20, 25, 30, 40, 50, 60, 75]); } while ((a * p) % 100 !== 0);
+    const ans = a * p / 100, r = numCh(ans, [a - ans, a * p, ans * 2, ans / 2, a / p], Math.max(1, ans / 10 | 0));
+    return { q: `${a}의 ${p}%는?`, ans: r.ans, ch: r.ch };
+  }
+  if (kind === 5) {   // 비례식 / 간단한 비
+    if (Math.random() < 0.5) { const a = ri(1, 9); let b; do b = ri(1, 9); while (b === a); const k = ri(2, 6), ans = b * k, r = numCh(ans, [ans + b, ans - b, a * k, ans + 1, ans - 1], 1);
+      return { q: `${a} : ${b} = ${a * k} : □<br><small style="font-size:.5em">(□에 알맞은 수는?)</small>`, ans: r.ans, ch: r.ch }; }
+    let a, b; do { a = ri(1, 9); b = ri(1, 9); } while (a === b || gcd(a, b) !== 1); const k = ri(2, 6);
+    const ans = `${a}:${b}`, set = new Set([ans]); for (const c of shuffle([`${b}:${a}`, `${a * k}:${b}`, `${a}:${b * k}`, `${a + 1}:${b}`, `${a}:${b + 1}`])) if (set.size < 4) set.add(c);
+    return { q: `${a * k} : ${b * k} 를 가장 간단한 자연수의 비로 나타내면?`, ans, ch: shuffle([...set]) };
+  }
+  if (kind === 6) {   // 평균
+    let sc, avg; for (;;) { avg = ri(60, 92); const d1 = ri(-15, 15), d2 = ri(-15, 15), d3 = ri(-15, 15); sc = [avg + d1, avg + d2, avg + d3, avg - d1 - d2 - d3]; if (sc.every(v => v >= 40 && v <= 100) && new Set(sc).size === 4) break; }
+    return { q: `점수가 ${sc.join(', ')}점일 때 평균은?`, ans: avg + '점', ch: nearChoices(avg, 4, [1, 2, 3, 5], 30, 100).map(v => v + '점') };
+  }
+  if (kind === 7) {   // 최대공약수·최소공배수
+    const PAIRS = [[2, 3], [3, 4], [2, 5], [3, 5], [4, 5], [5, 6], [2, 7], [3, 7]], [x, y] = pickOne(PAIRS);
+    if (Math.random() < 0.5) { const g = ri(2, 6), a = g * x, b = g * y, r = numCh(g, [g * 2, g + 1, g - 1, x, y], 1); return { q: `${a}${wa(a)} ${b}의 최대공약수는?`, ans: r.ans, ch: r.ch }; }
+    const g = ri(1, 3), a = g * x, b = g * y, l = g * x * y, r = numCh(l, [a * b, l * 2, l + g, l - g, a + b], g);
+    return { q: `${a}${wa(a)} ${b}의 최소공배수는?`, ans: r.ans, ch: r.ch };
+  }
+  if (kind === 8) {   // 원 (원주율 3.14)
+    const R = ri(2, 10);
+    if (Math.random() < 0.5) { const A = 3.14 * R * R, r = numCh(A, [2 * 3.14 * R, 3.14 * R, 3.14 * R * R * 2, 3.14 * R * R / 2, R * R * 4], 0.5, 'cm²'); return { q: `반지름이 ${R}cm인 원의 넓이는?<br><small style="font-size:.5em">(원주율 3.14)</small>`, ans: r.ans, ch: r.ch }; }
+    const C = 3.14 * 2 * R, r = numCh(C, [3.14 * R, 3.14 * R * R, 3.14 * 4 * R, 3.14 * R * 3], 1, 'cm');
+    return { q: `반지름이 ${R}cm인 원의 둘레는?<br><small style="font-size:.5em">(원주율 3.14)</small>`, ans: r.ans, ch: r.ch };
+  }
+  if (kind === 9) {   // 부피·겉넓이
+    if (Math.random() < 0.5) { const a = ri(2, 9), b = ri(2, 9), c = ri(2, 9), v = a * b * c, r = numCh(v, [2 * (a * b + b * c + c * a), a + b + c, a * b + c, v + a * b], 2, 'cm³'); return { q: `가로 ${a}cm, 세로 ${b}cm, 높이 ${c}cm인<br>직육면체의 부피는?`, ans: r.ans, ch: r.ch }; }
+    const e = ri(2, 9), S = 6 * e * e, r = numCh(S, [e * e * e, 4 * e * e, 6 * e, e * e], 2, 'cm²'); return { q: `한 모서리가 ${e}cm인 정육면체의<br>겉넓이는?`, ans: r.ans, ch: r.ch };
+  }
+  // 각기둥의 면·모서리·꼭짓점
+  const NM = { 3: '삼', 4: '사', 5: '오', 6: '육', 7: '칠', 8: '팔' }, n = ri(3, 8), w = ri(0, 2);
+  const what = ['면은', '모서리는', '꼭짓점은'][w], ans = [n + 2, 3 * n, 2 * n][w], r = numCh(ans, [n + 2, 3 * n, 2 * n, n, n + 1, 2 * n + 2], 1, '개');
+  return { q: `${NM[n]}각기둥의 ${what} 모두 몇 개일까요?`, ans: r.ans, ch: r.ch };
 }
 
-// 영어·과학 문제 은행 (초안: codex / 검토·수정: Claude)
+// 영어·과학 문제 은행 (6살·7살·초6: 초안 codex·agy / 검토·수정: Claude)
 const BANK = [
-  { s: 'en', lv: 'k5', q: '“cat”은 어떤 그림일까요?', en: 'cat', pic: '', a: '🐱', w: ['🐶', '🐟'] },
-  { s: 'en', lv: 'k5', q: '“dog”은 어떤 그림일까요?', en: 'dog', pic: '', a: '🐶', w: ['🐱', '🐰'] },
-  { s: 'en', lv: 'k5', q: '“fish”는 어떤 그림일까요?', en: 'fish', pic: '', a: '🐟', w: ['🐦', '🐸'] },
-  { s: 'en', lv: 'k5', q: '“bird”는 어떤 그림일까요?', en: 'bird', pic: '', a: '🐦', w: ['🐟', '🐢'] },
-  { s: 'en', lv: 'k5', q: '“rabbit”은 어떤 그림일까요?', en: 'rabbit', pic: '', a: '🐰', w: ['🐱', '🐮'] },
-  { s: 'en', lv: 'k5', q: '“cow”는 어떤 그림일까요?', en: 'cow', pic: '', a: '🐮', w: ['🐷', '🐔'] },
-  { s: 'en', lv: 'k5', q: '“duck”은 어떤 그림일까요?', en: 'duck', pic: '', a: '🦆', w: ['🐸', '🐶'] },
-  { s: 'en', lv: 'k5', q: '“frog”는 어떤 그림일까요?', en: 'frog', pic: '', a: '🐸', w: ['🐟', '🐦'] },
-  { s: 'en', lv: 'k5', q: '“turtle”은 어떤 그림일까요?', en: 'turtle', pic: '', a: '🐢', w: ['🐰', '🐱'] },
-  { s: 'en', lv: 'k5', q: '“pig”는 어떤 그림일까요?', en: 'pig', pic: '', a: '🐷', w: ['🐮', '🐔'] },
-  { s: 'en', lv: 'k5', q: '“apple”은 어떤 그림일까요?', en: 'apple', pic: '', a: '🍎', w: ['🍌', '🍇'] },
-  { s: 'en', lv: 'k5', q: '“banana”는 어떤 그림일까요?', en: 'banana', pic: '', a: '🍌', w: ['🍎', '🍓'] },
-  { s: 'en', lv: 'k5', q: '“grapes”는 어떤 그림일까요?', en: 'grapes', pic: '', a: '🍇', w: ['🍊', '🍉'] },
-  { s: 'en', lv: 'k5', q: '“strawberry”는 어떤 그림일까요?', en: 'strawberry', pic: '', a: '🍓', w: ['🍌', '🍐'] },
-  { s: 'en', lv: 'k5', q: '“watermelon”은 어떤 그림일까요?', en: 'watermelon', pic: '', a: '🍉', w: ['🍇', '🍎'] },
-  { s: 'en', lv: 'k5', q: '“milk”는 어떤 그림일까요?', en: 'milk', pic: '', a: '🥛', w: ['🧃', '🍵'] },
-  { s: 'en', lv: 'k5', q: '“cake”는 어떤 그림일까요?', en: 'cake', pic: '', a: '🎂', w: ['🍞', '🍦'] },
-  { s: 'en', lv: 'k5', q: '“bread”는 어떤 그림일까요?', en: 'bread', pic: '', a: '🍞', w: ['🎂', '🍌'] },
-  { s: 'en', lv: 'k5', q: '“ice cream”은 어떤 그림일까요?', en: 'ice cream', pic: '', a: '🍦', w: ['🍞', '🥛'] },
-  { s: 'en', lv: 'k5', q: '“car”는 어떤 그림일까요?', en: 'car', pic: '', a: '🚗', w: ['🚲', '🚌'] },
-  { s: 'en', lv: 'k5', q: '“bus”는 어떤 그림일까요?', en: 'bus', pic: '', a: '🚌', w: ['🚗', '🚲'] },
-  { s: 'en', lv: 'k5', q: '“bicycle”은 어떤 그림일까요?', en: 'bicycle', pic: '', a: '🚲', w: ['🚗', '🚂'] },
-  { s: 'en', lv: 'k5', q: '“sun”은 어떤 그림일까요?', en: 'sun', pic: '', a: '☀️', w: ['🌙', '⭐'] },
-  { s: 'en', lv: 'k5', q: '“moon”은 어떤 그림일까요?', en: 'moon', pic: '', a: '🌙', w: ['☀️', '🌳'] },
-  { s: 'en', lv: 'k5', q: '“star”는 어떤 그림일까요?', en: 'star', pic: '', a: '⭐', w: ['🌙', '☁️'] },
-
   { s: 'en', lv: 'k6', q: '“red”는 무슨 색일까요?', en: 'red', pic: '', a: '빨강', w: ['파랑', '노랑'] },
   { s: 'en', lv: 'k6', q: '“blue”는 무슨 색일까요?', en: 'blue', pic: '', a: '파랑', w: ['초록', '빨강'] },
   { s: 'en', lv: 'k6', q: '“green”은 무슨 색일까요?', en: 'green', pic: '', a: '초록', w: ['노랑', '검정'] },
@@ -1561,75 +1601,6 @@ const BANK = [
   { s: 'en', lv: 'k6', q: '“big”은 무슨 뜻일까요?', en: 'big', pic: '', a: '큰', w: ['작은', '빠른'] },
   { s: 'en', lv: 'k6', q: '“small”은 무슨 뜻일까요?', en: 'small', pic: '', a: '작은', w: ['큰', '긴'] },
   { s: 'en', lv: 'k6', q: '“water”는 무슨 뜻일까요?', en: 'water', pic: '', a: '물', w: ['우유', '주스'] },
-
-  { s: 'en', lv: 'g4', q: '“apple”의 뜻은?', en: 'apple', pic: '', a: '사과', w: ['배', '포도', '복숭아'] },
-  { s: 'en', lv: 'g4', q: '“book”의 뜻은?', en: 'book', pic: '', a: '책', w: ['가방', '연필', '의자'] },
-  { s: 'en', lv: 'g4', q: '“school”의 뜻은?', en: 'school', pic: '', a: '학교', w: ['공원', '병원', '가게'] },
-  { s: 'en', lv: 'g4', q: '“friend”의 뜻은?', en: 'friend', pic: '', a: '친구', w: ['선생님', '가족', '의사'] },
-  { s: 'en', lv: 'g4', q: '“family”의 뜻은?', en: 'family', pic: '', a: '가족', w: ['친구', '학교', '동물'] },
-  { s: 'en', lv: 'g4', q: '“water”의 뜻은?', en: 'water', pic: '', a: '물', w: ['우유', '주스', '빵'] },
-  { s: 'en', lv: 'g4', q: '“milk”의 뜻은?', en: 'milk', pic: '', a: '우유', w: ['물', '주스', '차'] },
-  { s: 'en', lv: 'g4', q: '“happy”의 뜻은?', en: 'happy', pic: '', a: '행복한', w: ['슬픈', '배고픈', '졸린'] },
-  { s: 'en', lv: 'g4', q: '“small”의 뜻은?', en: 'small', pic: '', a: '작은', w: ['큰', '긴', '빠른'] },
-  { s: 'en', lv: 'g4', q: '“fast”의 뜻은?', en: 'fast', pic: '', a: '빠른', w: ['느린', '작은', '깨끗한'] },
-  { s: 'en', lv: 'g4', q: '“red”는 무슨 색일까요?', en: 'red', pic: '', a: '빨강', w: ['파랑', '초록', '노랑'] },
-  { s: 'en', lv: 'g4', q: '“purple”은 무슨 색일까요?', en: 'purple', pic: '', a: '보라', w: ['주황', '검정', '하양'] },
-  { s: 'en', lv: 'g4', q: '“orange”는 무슨 색일까요?', en: 'orange', pic: '', a: '주황', w: ['보라', '초록', '회색'] },
-  { s: 'en', lv: 'g4', q: '“white”는 무슨 색일까요?', en: 'white', pic: '', a: '하양', w: ['검정', '빨강', '파랑'] },
-  { s: 'en', lv: 'g4', q: '“Monday”는 무슨 요일일까요?', en: 'Monday', pic: '', a: '월요일', w: ['화요일', '목요일', '토요일'] },
-  { s: 'en', lv: 'g4', q: '“Wednesday”는 무슨 요일일까요?', en: 'Wednesday', pic: '', a: '수요일', w: ['월요일', '금요일', '일요일'] },
-  { s: 'en', lv: 'g4', q: '“Saturday”는 무슨 요일일까요?', en: 'Saturday', pic: '', a: '토요일', w: ['화요일', '목요일', '일요일'] },
-  { s: 'en', lv: 'g4', q: '“Sunday”는 무슨 요일일까요?', en: 'Sunday', pic: '', a: '일요일', w: ['월요일', '수요일', '금요일'] },
-  { s: 'en', lv: 'g4', q: '“three”는 숫자 몇일까요?', en: 'three', pic: '', a: '3', w: ['2', '4', '5'] },
-  { s: 'en', lv: 'g4', q: '“eight”는 숫자 몇일까요?', en: 'eight', pic: '', a: '8', w: ['6', '7', '9'] },
-  { s: 'en', lv: 'g4', q: '“ten”은 숫자 몇일까요?', en: 'ten', pic: '', a: '10', w: ['8', '9', '12'] },
-  { s: 'en', lv: 'g4', q: '“How are you?”의 뜻은?', en: 'How are you?', pic: '', a: '어떻게 지내?', w: ['이름이 뭐야?', '몇 시야?', '어디 가?'] },
-  { s: 'en', lv: 'g4', q: '“What is your name?”의 뜻은?', en: 'What is your name?', pic: '', a: '이름이 뭐야?', w: ['어디 살아?', '몇 살이야?', '뭐 먹어?'] },
-  { s: 'en', lv: 'g4', q: '“Thank you.”의 뜻은?', en: 'Thank you.', pic: '', a: '고마워.', w: ['미안해.', '잘 가.', '어서 와.'] },
-  { s: 'en', lv: 'g4', q: '“Good night.”의 뜻은?', en: 'Good night.', pic: '', a: '잘 자.', w: ['좋은 아침.', '안녕.', '고마워.'] },
-  { s: 'en', lv: 'g4', q: '“It is sunny.”의 뜻은?', en: 'It is sunny.', pic: '', a: '날씨가 맑아요.', w: ['비가 와요.', '눈이 와요.', '바람이 불어요.'] },
-  { s: 'en', lv: 'g4', q: '“It is rainy.”의 뜻은?', en: 'It is rainy.', pic: '', a: '비가 와요.', w: ['날씨가 맑아요.', '눈이 와요.', '날씨가 더워요.'] },
-  { s: 'en', lv: 'g4', q: '“It is snowy.”의 뜻은?', en: 'It is snowy.', pic: '', a: '눈이 와요.', w: ['비가 와요.', '날씨가 맑아요.', '바람이 불어요.'] },
-  { s: 'en', lv: 'g4', q: '“What color is it?”의 뜻은?', en: 'What color is it?', pic: '', a: '무슨 색인가요?', w: ['무엇인가요?', '어디에 있나요?', '누구인가요?'] },
-  { s: 'en', lv: 'g4', q: '“I like apples.”의 뜻은?', en: 'I like apples.', pic: '', a: '나는 사과를 좋아해요.', w: ['나는 사과를 먹어요.', '사과는 빨개요.', '사과가 있어요.'] },
-  { s: 'en', lv: 'g4', q: '“This is my bag.”의 뜻은?', en: 'This is my bag.', pic: '', a: '이것은 내 가방이에요.', w: ['저것은 네 가방이에요.', '이것은 내 책이에요.', '가방이 어디 있어요?'] },
-  { s: 'en', lv: 'g4', q: '“Can you swim?”의 뜻은?', en: 'Can you swim?', pic: '', a: '수영할 수 있나요?', w: ['달릴 수 있나요?', '노래할 수 있나요?', '책을 읽나요?'] },
-  { s: 'en', lv: 'g4', q: '“I am ten years old.”의 뜻은?', en: 'I am ten years old.', pic: '', a: '나는 열 살이에요.', w: ['나는 열한 살이에요.', '나는 키가 커요.', '나는 학교에 가요.'] },
-  { s: 'en', lv: 'g4', q: '“Where is the cat?”의 뜻은?', en: 'Where is the cat?', pic: '', a: '고양이는 어디 있나요?', w: ['고양이는 무엇을 먹나요?', '고양이는 몇 살인가요?', '고양이는 누구인가요?'] },
-  { s: 'en', lv: 'g4', q: '“Open the door.”의 뜻은?', en: 'Open the door.', pic: '', a: '문을 열어.', w: ['문을 닫아.', '책을 열어.', '창문을 닫아.'] },
-  { s: 'en', lv: 'g4', q: '“Close the book.”의 뜻은?', en: 'Close the book.', pic: '', a: '책을 덮어.', w: ['책을 펴.', '문을 열어.', '가방을 닫아.'] },
-  { s: 'en', lv: 'g4', q: '“Look at the sky.”의 뜻은?', en: 'Look at the sky.', pic: '', a: '하늘을 봐.', w: ['바닥을 봐.', '책을 읽어.', '문을 열어.'] },
-  { s: 'en', lv: 'g4', q: '“I have a pencil.”의 뜻은?', en: 'I have a pencil.', pic: '', a: '나는 연필이 있어요.', w: ['나는 책이 있어요.', '나는 연필을 좋아해요.', '연필은 노래해요.'] },
-  { s: 'en', lv: 'g4', q: '“She is my teacher.”의 뜻은?', en: 'She is my teacher.', pic: '', a: '그녀는 내 선생님이에요.', w: ['그녀는 내 친구예요.', '그는 내 선생님이에요.', '그녀는 내 동생이에요.'] },
-  { s: 'en', lv: 'g4', q: '“It is cold.”의 뜻은?', en: 'It is cold.', pic: '', a: '추워요.', w: ['더워요.', '배고파요.', '졸려요.'] },
-  { s: 'en', lv: 'g4', q: '“Good afternoon.”의 뜻은?', en: 'Good afternoon.', pic: '', a: '좋은 오후예요.', w: ['좋은 아침이에요.', '잘 자요.', '안녕히 가세요.'] },
-
-  { s: 'sci', lv: 'k5', q: '물속에 사는 동물은?', pic: '', a: '🐟', w: ['🐶', '🐔'] },
-  { s: 'sci', lv: 'k5', q: '하늘을 나는 동물은?', pic: '', a: '🐦', w: ['🐟', '🐢'] },
-  { s: 'sci', lv: 'k5', q: '꽃이 피는 식물은?', pic: '', a: '🌷', w: ['🪨', '🚗'] },
-  { s: 'sci', lv: 'k5', q: '나무에서 자라는 열매는?', pic: '', a: '🍎', w: ['🥚', '🧦'] },
-  { s: 'sci', lv: 'k5', q: '낮에 밝게 빛나는 것은?', pic: '', a: '☀️', w: ['🌙', '⭐'] },
-  { s: 'sci', lv: 'k5', q: '밤하늘에서 볼 수 있는 것은?', pic: '', a: '🌙', w: ['🍎', '🌷'] },
-  { s: 'sci', lv: 'k5', q: '비가 올 때 쓰는 것은?', pic: '', a: '☂️', w: ['🕶️', '🧦'] },
-  { s: 'sci', lv: 'k5', q: '마실 수 있는 것은?', pic: '', a: '🥛', w: ['🧦', '⚽'] },
-  { s: 'sci', lv: 'k5', q: '씨앗에서 자라는 것은?', pic: '', a: '🌱', w: ['🥄', '🚲'] },
-  { s: 'sci', lv: 'k5', q: '다리가 네 개인 동물은?', pic: '', a: '🐶', w: ['🐟', '🐦'] },
-  { s: 'sci', lv: 'k5', q: '알을 낳는 동물은?', pic: '', a: '🐔', w: ['🐱', '🐶'] },
-  { s: 'sci', lv: 'k5', q: '풀을 먹는 동물은?', pic: '', a: '🐰', w: ['🦁', '🐱'] },
-  { s: 'sci', lv: 'k5', q: '단단한 것은?', pic: '', a: '🪨', w: ['☁️', '💧'] },
-  { s: 'sci', lv: 'k5', q: '얼음은 무엇이 얼어 만들어질까요?', pic: '', a: '💧', w: ['🔥', '🌬️'] },
-  { s: 'sci', lv: 'k5', q: '불을 끄는 데 쓰는 것은?', pic: '', a: '💧', w: ['🧸', '🍞'] },
-  { s: 'sci', lv: 'k5', q: '자석에 붙는 물건은?', pic: '', a: '📎', w: ['🍌', '🧸'] },
-  { s: 'sci', lv: 'k5', q: '소리를 들을 때 쓰는 몸은?', pic: '', a: '👂', w: ['👃', '👣'] },
-  { s: 'sci', lv: 'k5', q: '냄새를 맡을 때 쓰는 몸은?', pic: '', a: '👃', w: ['👂', '🦶'] },
-  { s: 'sci', lv: 'k5', q: '볼 때 쓰는 몸은?', pic: '', a: '👀', w: ['👂', '👃'] },
-  { s: 'sci', lv: 'k5', q: '빛을 내는 것은?', pic: '', a: '🔦', w: ['🥄', '🧦'] },
-  { s: 'sci', lv: 'k5', q: '내 얼굴을 비춰 볼 수 있는 것은?', pic: '', a: '🪞', w: ['📘', '🧦'] },
-  { s: 'sci', lv: 'k5', q: '물에 사는 동물은?', pic: '', a: '🐙', w: ['🐈', '🐓'] },
-  { s: 'sci', lv: 'k5', q: '잎이 달린 식물은?', pic: '', a: '🌿', w: ['🍽️', '🚌'] },
-  { s: 'sci', lv: 'k5', q: '새끼를 낳는 동물은?', pic: '', a: '🐱', w: ['🐔', '🐟'] },
-  { s: 'sci', lv: 'k5', q: '물방울이 모여 내리는 것은?', pic: '', a: '🌧️', w: ['🌈', '☀️'] },
-
   { s: 'sci', lv: 'k6', q: '식물이 자라는 데 필요한 것은?', pic: '', a: '물', w: ['장난감', '신발'] },
   { s: 'sci', lv: 'k6', q: '식물의 잎은 보통 무슨 색일까요?', pic: '', a: '초록색', w: ['파란색', '분홍색'] },
   { s: 'sci', lv: 'k6', q: '꽃이 진 뒤 씨가 생길 수 있는 부분은?', pic: '', a: '열매', w: ['돌', '구름'] },
@@ -1654,47 +1625,145 @@ const BANK = [
   { s: 'sci', lv: 'k6', q: '땅속 층이 쌓여 생기는 것은?', pic: '', a: '지층', w: ['그림자', '구름'] },
   { s: 'sci', lv: 'k6', q: '옛날 생물의 흔적이 돌에 남은 것은?', pic: '', a: '화석', w: ['자석', '얼음'] },
   { s: 'sci', lv: 'k6', q: '땅이 흔들리는 자연 현상은?', pic: '', a: '지진', w: ['무지개', '이슬'] },
-
-  { s: 'sci', lv: 'g4', q: '식물이 싹트는 데 필요한 조건으로 알맞은 것은?', pic: '', a: '물과 알맞은 온도', w: ['빛만 있으면 됨', '흙이 꼭 있어야 함', '소리가 필요함'] },
-  { s: 'sci', lv: 'g4', q: '식물의 뿌리가 하는 일은?', pic: '', a: '물을 흡수하고 식물을 지지함', w: ['씨를 만듦', '꽃가루를 옮김', '빛을 반사함'] },
-  { s: 'sci', lv: 'g4', q: '식물의 줄기가 하는 일은?', pic: '', a: '잎과 꽃을 지지함', w: ['땅속 물을 얼림', '씨앗을 움직이게 함', '햇빛을 없앰'] },
-  { s: 'sci', lv: 'g4', q: '식물의 잎이 주로 하는 일은?', pic: '', a: '양분을 만듦', w: ['물을 얼림', '땅을 흔듦', '돌을 만듦'] },
-  { s: 'sci', lv: 'g4', q: '씨앗이 싹트면 가장 먼저 나오는 부분은 보통?', pic: '', a: '뿌리', w: ['꽃', '열매', '꽃가루'] },
-  { s: 'sci', lv: 'g4', q: '식물의 한살이 순서로 알맞은 것은?', pic: '', a: '씨앗-싹-자란 식물-꽃과 열매', w: ['꽃-씨앗-싹-돌', '열매-뿌리-알-꽃', '싹-돌-열매-씨앗'] },
-  { s: 'sci', lv: 'g4', q: '민들레 씨가 멀리 퍼지는 데 도움을 주는 것은?', pic: '', a: '바람', w: ['자석', '거울', '그림자'] },
-  { s: 'sci', lv: 'g4', q: '도꼬마리 열매가 동물의 털에 붙어 퍼지는 까닭은?', pic: '', a: '갈고리처럼 생긴 부분이 있어서', w: ['열매가 물에 녹아서', '열매가 소리를 내서', '열매가 빛을 내서'] },
-  { s: 'sci', lv: 'g4', q: '나비의 한살이 순서로 알맞은 것은?', pic: '', a: '알-애벌레-번데기-어른벌레', w: ['알-씨앗-번데기-꽃', '애벌레-알-열매-어른벌레', '번데기-돌-알-애벌레'] },
-  { s: 'sci', lv: 'g4', q: '개구리의 한살이에서 알에서 나온 것은?', pic: '', a: '올챙이', w: ['애벌레', '번데기', '병아리'] },
-  { s: 'sci', lv: 'g4', q: '새끼를 낳아 젖을 먹여 기르는 동물은?', pic: '', a: '포유류', w: ['곤충', '물고기', '양서류'] },
-  { s: 'sci', lv: 'g4', q: '물고기가 물속에서 숨 쉴 때 주로 쓰는 기관은?', pic: '', a: '아가미', w: ['허파', '깃털', '더듬이'] },
-  { s: 'sci', lv: 'g4', q: '새의 몸을 덮고 있는 것은?', pic: '', a: '깃털', w: ['비늘', '털실', '껍질'] },
-  { s: 'sci', lv: 'g4', q: '오리가 물에서 헤엄치기 쉬운 까닭은?', pic: '', a: '발가락 사이에 물갈퀴가 있어서', w: ['날개가 없어서', '비늘이 있어서', '꼬리가 없어서'] },
-  { s: 'sci', lv: 'g4', q: '물체의 무게를 재는 도구는?', pic: '', a: '저울', w: ['온도계', '자', '나침반'] },
-  { s: 'sci', lv: 'g4', q: '양팔저울에서 두 쪽이 수평이면 알 수 있는 것은?', pic: '', a: '두 물체의 무게가 같음', w: ['두 물체의 색이 같음', '한 물체가 자석임', '두 물체의 부피가 같음'] },
-  { s: 'sci', lv: 'g4', q: '물에 뜨는 물체는?', pic: '', a: '나무 조각', w: ['철 못', '돌', '유리구슬'] },
-  { s: 'sci', lv: 'g4', q: '물에 가라앉는 물체는?', pic: '', a: '철 못', w: ['나무 조각', '코르크', '빈 플라스틱 병'] },
-  { s: 'sci', lv: 'g4', q: '모래와 자갈을 크기 차이로 나눌 때 쓰는 도구는?', pic: '', a: '체', w: ['거울', '자석', '온도계'] },
-  { s: 'sci', lv: 'g4', q: '물에 녹은 소금을 물과 분리하는 방법은?', pic: '', a: '물을 증발시키기', w: ['체로 거르기', '자석으로 끌기', '손으로 줍기'] },
-  { s: 'sci', lv: 'g4', q: '철가루와 모래를 분리할 때 쓸 수 있는 것은?', pic: '', a: '자석', w: ['거울', '체온계', '돋보기'] },
-  { s: 'sci', lv: 'g4', q: '지층은 주로 무엇이 쌓여 만들어질까요?', pic: '', a: '퇴적물', w: ['구름', '햇빛', '바람 소리'] },
-  { s: 'sci', lv: 'g4', q: '지층에서 보통 아래쪽 층은 위쪽 층보다?', pic: '', a: '먼저 쌓였어요', w: ['나중에 쌓였어요', '항상 더 부드러워요', '생물이 살아요'] },
-  { s: 'sci', lv: 'g4', q: '화석이란 무엇일까요?', pic: '', a: '옛 생물의 몸이나 흔적이 남은 것', w: ['새로 생긴 씨앗', '녹은 돌', '비에 젖은 흙'] },
-  { s: 'sci', lv: 'g4', q: '화석으로 알 수 있는 것은?', pic: '', a: '옛날에 살았던 생물', w: ['내일 날씨', '지금의 소리 크기', '물체의 무게'] },
-  { s: 'sci', lv: 'g4', q: '화산에서 땅 위로 나오는 뜨거운 액체 암석은?', pic: '', a: '용암', w: ['얼음', '모래', '빗물'] },
-  { s: 'sci', lv: 'g4', q: '지진이 일어날 때 안전한 행동은?', pic: '', a: '튼튼한 책상 아래로 들어가 몸을 보호하기', w: ['창문 가까이에 서기', '엘리베이터 타기', '높은 곳에 올라가기'] },
-  { s: 'sci', lv: 'g4', q: '그림자가 생기려면 필요한 것은?', pic: '', a: '빛과 빛을 가리는 물체', w: ['소리와 물', '자석과 철', '얼음과 열'] },
-  { s: 'sci', lv: 'g4', q: '손전등을 물체에 가까이 하면 그림자는 보통 어떻게 될까요?', pic: '', a: '더 커져요', w: ['더 작아져요', '사라져요', '색이 파래져요'] },
-  { s: 'sci', lv: 'g4', q: '거울에서 빛이 튕겨 나가는 현상은?', pic: '', a: '빛의 반사', w: ['물의 증발', '소리의 진동', '자석의 끌림'] },
-  { s: 'sci', lv: 'g4', q: '물이 얼어 얼음이 되면 부피는?', pic: '', a: '늘어나요', w: ['줄어들어요', '그대로예요', '사라져요'] },
-  { s: 'sci', lv: 'g4', q: '얼음이 녹아 물이 되면 무게는?', pic: '', a: '변하지 않아요', w: ['늘어나요', '줄어들어요', '없어져요'] },
-  { s: 'sci', lv: 'g4', q: '물이 수증기로 변하는 변화는?', pic: '', a: '증발', w: ['응결', '얼기', '녹기'] },
-  { s: 'sci', lv: 'g4', q: '차가운 컵 겉에 물방울이 맺히는 것은?', pic: '', a: '수증기가 물로 변해서', w: ['컵에서 물이 새서', '컵이 녹아서', '물이 얼어서'] },
-  { s: 'sci', lv: 'g4', q: '햇빛으로 바닷물이 증발해 생긴 수증기는 어디로 갈까요?', pic: '', a: '공기 중으로 올라가요', w: ['땅속 깊이만 들어가요', '돌로 변해요', '자석에 붙어요'] },
-  { s: 'sci', lv: 'g4', q: '구름 속 물방울이 커지고 무거워져 떨어지면?', pic: '', a: '비가 와요', w: ['지진이 나요', '화석이 돼요', '자석이 돼요'] },
-  { s: 'sci', lv: 'g4', q: '자석의 서로 다른 극끼리는 어떻게 될까요?', pic: '', a: '서로 끌어당겨요', w: ['서로 밀어내요', '서로 녹아요', '서로 증발해요'] },
-  { s: 'sci', lv: 'g4', q: '자석의 같은 극끼리는 어떻게 될까요?', pic: '', a: '서로 밀어내요', w: ['서로 끌어당겨요', '서로 얼어요', '서로 투명해져요'] },
-  { s: 'sci', lv: 'g4', q: '자석에 잘 붙는 물질은?', pic: '', a: '철', w: ['나무', '종이', '고무'] },
-  { s: 'sci', lv: 'g4', q: '소리를 내는 물체에서 일어나는 것은?', pic: '', a: '떨림', w: ['얼음', '증발', '그림자'] }
+  { s: 'en', lv: 'k7', q: '“dog”는 어떤 동물일까요?', en: 'dog', pic: '', a: '강아지', w: ['고양이', '토끼'] },
+  { s: 'en', lv: 'k7', q: '“cat”에 맞는 그림은?', en: 'cat', pic: '', a: '🐱', w: ['🐶', '🐷'] },
+  { s: 'en', lv: 'k7', q: '이 동물을 영어로 무엇이라고 할까요?', pic: '🐰', a: 'rabbit', w: ['lion', 'bear'] },
+  { s: 'en', lv: 'k7', q: '“bird”에 맞는 그림은?', en: 'bird', pic: '', a: '🐦', w: ['🐟', '🐸'] },
+  { s: 'en', lv: 'k7', q: '“fish”는 무슨 뜻일까요?', en: 'fish', pic: '', a: '물고기', w: ['개구리', '오리'] },
+  { s: 'en', lv: 'k7', q: '“apple”에 맞는 그림은?', en: 'apple', pic: '', a: '🍎', w: ['🍌', '🍇'] },
+  { s: 'en', lv: 'k7', q: '이 과일을 영어로 무엇이라고 할까요?', pic: '🍌', a: 'banana', w: ['orange', 'apple'] },
+  { s: 'en', lv: 'k7', q: '“milk”는 무엇일까요?', en: 'milk', pic: '', a: '우유', w: ['빵', '사과'] },
+  { s: 'en', lv: 'k7', q: '“bread”에 맞는 그림은?', en: 'bread', pic: '', a: '🍞', w: ['🥛', '🥚'] },
+  { s: 'en', lv: 'k7', q: '이 음식을 영어로 무엇이라고 할까요?', pic: '🥚', a: 'egg', w: ['cake', 'milk'] },
+  { s: 'en', lv: 'k7', q: '“eye”에 맞는 그림은?', en: 'eye', pic: '', a: '👀', w: ['👂', '👃'] },
+  { s: 'en', lv: 'k7', q: '“nose”는 우리 몸의 어디일까요?', en: 'nose', pic: '', a: '코', w: ['귀', '입'] },
+  { s: 'en', lv: 'k7', q: '이 그림을 영어로 무엇이라고 할까요?', pic: '✋', a: 'hand', w: ['foot', 'ear'] },
+  { s: 'en', lv: 'k7', q: '“mouth”는 우리 몸의 어디일까요?', en: 'mouth', pic: '', a: '입', w: ['눈', '손'] },
+  { s: 'en', lv: 'k7', q: '“mom”은 누구일까요?', en: 'mom', pic: '', a: '엄마', w: ['아빠', '동생'] },
+  { s: 'en', lv: 'k7', q: '“dad”는 누구일까요?', en: 'dad', pic: '', a: '아빠', w: ['엄마', '할머니'] },
+  { s: 'en', lv: 'k7', q: '“book”에 맞는 그림은?', en: 'book', pic: '', a: '📘', w: ['✏️', '🎒'] },
+  { s: 'en', lv: 'k7', q: '이 물건을 영어로 무엇이라고 할까요?', pic: '✏️', a: 'pencil', w: ['book', 'bag'] },
+  { s: 'en', lv: 'k7', q: '“bag”은 무슨 뜻일까요?', en: 'bag', pic: '', a: '가방', w: ['지우개', '공책'] },
+  { s: 'en', lv: 'k7', q: '“red”에 맞는 색깔은?', en: 'red', pic: '', a: '🔴', w: ['🔵', '🟡'] },
+  { s: 'en', lv: 'k7', q: '“blue”는 무슨 색일까요?', en: 'blue', pic: '', a: '파랑', w: ['빨강', '노랑'] },
+  { s: 'en', lv: 'k7', q: '이 색깔을 영어로 무엇이라고 할까요?', pic: '🟡', a: 'yellow', w: ['green', 'red'] },
+  { s: 'en', lv: 'k7', q: '“three”는 숫자 몇일까요?', en: 'three', pic: '', a: '3', w: ['2', '5'] },
+  { s: 'en', lv: 'k7', q: '숫자 5를 영어로 무엇이라고 할까요?', pic: '', a: 'five', w: ['four', 'six'] },
+  { s: 'en', lv: 'k7', q: '“ten”은 숫자 몇일까요?', en: 'ten', pic: '', a: '10', w: ['7', '8'] },
+  { s: 'en', lv: 'k7', q: '“Hello”는 무슨 뜻일까요?', en: 'Hello', pic: '', a: '안녕', w: ['고마워', '미안해'] },
+  { s: 'en', lv: 'k7', q: '“Thank you”는 언제 말할까요?', en: 'Thank you', pic: '', a: '고마울 때', w: ['졸릴 때', '배고플 때'] },
+  { s: 'en', lv: 'k7', q: '“Goodbye”는 무슨 뜻일까요?', en: 'Goodbye', pic: '', a: '잘 가', w: ['어서 와', '앉아'] },
+  { s: 'en', lv: 'k7', q: '“Sit down”은 무슨 뜻일까요?', en: 'Sit down', pic: '', a: '앉아', w: ['일어나', '달려'] },
+  { s: 'en', lv: 'k7', q: '“I am happy”는 무슨 기분일까요?', en: 'I am happy', pic: '', a: '행복해', w: ['슬퍼', '화나'] },
+  { s: 'sci', lv: 'k7', q: '꽃이 많이 피고 날씨가 포근해지는 계절은?', pic: '🌸', a: '봄', w: ['여름', '겨울'] },
+  { s: 'sci', lv: 'k7', q: '눈이 내리고 가장 추운 계절은?', pic: '⛄', a: '겨울', w: ['봄', '가을'] },
+  { s: 'sci', lv: 'k7', q: '나뭇잎이 울긋불긋 단풍이 드는 계절은?', pic: '🍂', a: '가을', w: ['봄', '여름'] },
+  { s: 'sci', lv: 'k7', q: '매미가 울고 날씨가 가장 더운 계절은?', pic: '☀️', a: '여름', w: ['가을', '겨울'] },
+  { s: 'sci', lv: 'k7', q: '비가 올 때 꼭 챙겨야 하는 물건은?', pic: '🌧️', a: '우산', w: ['선글라스', '스케이트'] },
+  { s: 'sci', lv: 'k7', q: '맑은 날 낮 하늘에서 환하게 빛나는 것은?', pic: '', a: '해', w: ['별', '번개'] },
+  { s: 'sci', lv: 'k7', q: '비 온 뒤에 하늘에 일곱 빛깔로 뜨는 것은?', pic: '', a: '무지개', w: ['눈사람', '안개'] },
+  { s: 'sci', lv: 'k7', q: '바람이 불면 바람개비는 어떻게 될까요?', pic: '', a: '돌아간다', w: ['얼어붙는다', '녹는다'] },
+  { s: 'sci', lv: 'k7', q: '날개가 있어서 하늘을 날 수 있는 동물은?', pic: '', a: '🐦', w: ['🐟', '🐢'] },
+  { s: 'sci', lv: 'k7', q: '물속에서 지느러미로 헤엄치는 동물은?', pic: '', a: '🐟', w: ['🐰', '🐻'] },
+  { s: 'sci', lv: 'k7', q: '다리가 네 개이고 “멍멍” 짖는 동물은?', pic: '', a: '🐶', w: ['🐥', '🐝'] },
+  { s: 'sci', lv: 'k7', q: '긴 코로 물을 뿜는 큰 동물은?', pic: '', a: '🐘', w: ['🐭', '🐱'] },
+  { s: 'sci', lv: 'k7', q: '물에서도 살고 땅에서도 살며 폴짝 뛰는 동물은?', pic: '', a: '🐸', w: ['🦁', '🦒'] },
+  { s: 'sci', lv: 'k7', q: '꿀을 모으고 꽃가루를 옮겨 주는 곤충은?', pic: '', a: '🐝', w: ['🐟', '🐰'] },
+  { s: 'sci', lv: 'k7', q: '식물이 시들지 않고 잘 자라려면 무엇을 주어야 할까요?', pic: '🌱', a: '물', w: ['소금', '과자'] },
+  { s: 'sci', lv: 'k7', q: '식물에서 땅속에 있어 물을 빨아들이는 부분은?', pic: '🌳', a: '뿌리', w: ['꽃', '열매'] },
+  { s: 'sci', lv: 'k7', q: '사과나 귤처럼 꽃이 진 자리에 생기는 것은?', pic: '🍎', a: '열매', w: ['뿌리', '돌'] },
+  { s: 'sci', lv: 'k7', q: '해바라기 꽃은 주로 어느 쪽을 향해 고개를 돌릴까요?', pic: '🌻', a: '해', w: ['달', '땅속'] },
+  { s: 'sci', lv: 'k7', q: '아름다운 그림과 색깔을 볼 때 쓰는 몸의 부분은?', pic: '', a: '👀', w: ['👂', '👃'] },
+  { s: 'sci', lv: 'k7', q: '노래나 친구의 목소리를 들을 때 쓰는 몸의 부분은?', pic: '', a: '👂', w: ['👀', '👄'] },
+  { s: 'sci', lv: 'k7', q: '꽃의 향기나 맛있는 냄새를 맡을 때 쓰는 몸의 부분은?', pic: '', a: '👃', w: ['👂', '✋'] },
+  { s: 'sci', lv: 'k7', q: '사탕의 단맛이나 레몬의 신맛을 느끼는 곳은?', pic: '', a: '혀', w: ['눈', '귀'] },
+  { s: 'sci', lv: 'k7', q: '물건이 차가운지 따뜻한지 만져서 느낄 수 있는 곳은?', pic: '', a: '손', w: ['눈', '귀'] },
+  { s: 'sci', lv: 'k7', q: '다음 중 만졌을 때 가장 딱딱한 것은?', pic: '', a: '돌', w: ['솜', '스펀지'] },
+  { s: 'sci', lv: 'k7', q: '다음 중 만졌을 때 가장 부드럽고 폭신한 것은?', pic: '', a: '솜', w: ['유리컵', '쇠구슬'] },
+  { s: 'sci', lv: 'k7', q: '자석에 찰싹 달라붙는 물건은?', pic: '🧲', a: '쇠못', w: ['지우개', '종이'] },
+  { s: 'sci', lv: 'k7', q: '물 위에 띄웠을 때 가라앉지 않고 뜨는 것은?', pic: '', a: '나무블록', w: ['돌멩이', '쇠구슬'] },
+  { s: 'sci', lv: 'k7', q: '물을 아주 차갑게 얼리면 무엇이 될까요?', pic: '💧', a: '얼음', w: ['구름', '수증기'] },
+  { s: 'sci', lv: 'k7', q: '얼음이 따뜻한 곳에 있으면 녹아서 무엇이 될까요?', pic: '🧊', a: '물', w: ['돌', '나무'] },
+  { s: 'sci', lv: 'k7', q: '뜨거운 국에서 모락모락 올라오는 것은?', pic: '🍲', a: '김', w: ['눈', '모래'] },
+  { s: 'en', lv: 'g6', q: '“What are you doing?”의 뜻으로 알맞은 것은?', en: 'What are you doing?', pic: '', a: '너는 무엇을 하고 있니?', w: ['너는 어디에 가니?', '너는 몇 살이니?', '너는 무엇을 좋아하니?'] },
+  { s: 'en', lv: 'g6', q: '“How often do you exercise?”의 뜻은?', en: 'How often do you exercise?', pic: '', a: '너는 얼마나 자주 운동하니?', w: ['너는 누구와 운동하니?', '너는 언제 운동을 시작했니?', '너는 어떤 운동을 잘하니?'] },
+  { s: 'en', lv: 'g6', q: '“You should wear a helmet.”의 뜻은?', en: 'You should wear a helmet.', pic: '', a: '너는 헬멧을 써야 해.', w: ['너는 헬멧을 벗어야 해.', '너는 헬멧을 사려고 해.', '너는 헬멧이 필요 없어.'] },
+  { s: 'en', lv: 'g6', q: '"Don\'t run in the hallway."의 뜻은?', en: "Don't run in the hallway.", pic: '', a: '복도에서 뛰지 마세요.', w: ['교실에 들어오세요.', '도서관에서 조용히 하세요.', '운동장에서 함께 뛰세요.'] },
+  { s: 'en', lv: 'g6', q: '동사 “go”의 과거형으로 알맞은 것은?', en: 'go', pic: '', a: 'went', w: ['goed', 'goes', 'going'] },
+  { s: 'en', lv: 'g6', q: '동사 “eat”의 과거형으로 알맞은 것은?', en: 'eat', pic: '', a: 'ate', w: ['eated', 'eats', 'eating'] },
+  { s: 'en', lv: 'g6', q: '동사 “see”의 과거형으로 알맞은 것은?', en: 'see', pic: '', a: 'saw', w: ['seed', 'sees', 'seeing'] },
+  { s: 'en', lv: 'g6', q: '“나는 어제 영화를 보았다.”를 영어로 바르게 쓴 것은?', pic: '', a: 'I watched a movie yesterday.', w: ['I watch a movie yesterday.', 'I watching a movie yesterday.', 'I will watch a movie yesterday.'] },
+  { s: 'en', lv: 'g6', q: '형용사 “tall”의 비교급으로 알맞은 것은?', en: 'tall', pic: '', a: 'taller', w: ['tallest', 'more tall', 'talling'] },
+  { s: 'en', lv: 'g6', q: '형용사 “good”의 비교급으로 알맞은 것은?', en: 'good', pic: '', a: 'better', w: ['gooder', 'more good', 'best'] },
+  { s: 'en', lv: 'g6', q: '“내 가방이 네 가방보다 더 무겁다.”를 영어로 바르게 쓴 것은?', pic: '', a: 'My bag is heavier than yours.', w: ['My bag is heavy than yours.', 'My bag is heaviest than yours.', 'My bag is more heavy than yours.'] },
+  { s: 'en', lv: 'g6', q: '형용사 “fast”를 써서 “더 빠른”을 영어로 바르게 나타낸 것은?', en: 'fast', pic: '', a: 'faster', w: ['more fast', 'fastest', 'fastly'] },
+  { s: 'en', lv: 'g6', q: '“She is reading a book.”은 어떤 뜻일까요?', en: 'She is reading a book.', pic: '', a: '그녀는 책을 읽고 있다.', w: ['그녀는 어제 책을 읽었다.', '그녀는 내일 책을 살 것이다.', '그녀는 책을 읽고 싶어 한다.'] },
+  { s: 'en', lv: 'g6', q: '“그들은 지금 축구를 하고 있다.”를 영어로 바르게 쓴 것은?', pic: '', a: 'They are playing soccer now.', w: ['They play soccer yesterday.', 'They is playing soccer now.', 'They played soccer now.'] },
+  { s: 'en', lv: 'g6', q: '동사 “run”에 “-ing”를 붙인 형태로 바른 것은?', en: 'run', pic: '', a: 'running', w: ['runing', 'runned', 'runs'] },
+  { s: 'en', lv: 'g6', q: '동사 “make”에 “-ing”를 붙인 형태로 바른 것은?', en: 'make', pic: '', a: 'making', w: ['makeing', 'makking', 'maked'] },
+  { s: 'en', lv: 'g6', q: '“What do you want to be?”의 뜻으로 알맞은 것은?', en: 'What do you want to be?', pic: '', a: '너는 장래에 무엇이 되고 싶니?', w: ['너는 지금 어디에 있니?', '너는 무엇을 먹고 싶니?', '너는 언제 집에 가니?'] },
+  { s: 'en', lv: 'g6', q: '불을 끄고 사람들을 구하는 직업의 영어 낱말은?', pic: '🚒', a: 'firefighter', w: ['cook', 'singer', 'pilot'] },
+  { s: 'en', lv: 'g6', q: '“I want to be a scientist.”에서 말하는 직업은?', en: 'I want to be a scientist.', pic: '', a: '과학자', w: ['경찰관', '요리사', '간호사'] },
+  { s: 'en', lv: 'g6', q: '비행기를 조종하는 사람을 뜻하는 영어 낱말은?', pic: '✈️', a: 'pilot', w: ['doctor', 'teacher', 'farmer'] },
+  { s: 'en', lv: 'g6', q: '“Where is the post office?”는 무엇을 묻는 말일까요?', en: 'Where is the post office?', pic: '', a: '우체국의 위치', w: ['우체국 여는 시간', '우편 요금', '우체국 전화번호'] },
+  { s: 'en', lv: 'g6', q: '“Go straight and turn left.”의 뜻으로 알맞은 것은?', en: 'Go straight and turn left.', pic: '', a: '똑바로 가다가 왼쪽으로 도세요.', w: ['똑바로 가다가 오른쪽으로 도세요.', '뒤로 돌아서 오른쪽으로 가세요.', '여기에서 왼쪽으로 건너지 마세요.'] },
+  { s: 'en', lv: 'g6', q: '길 안내 표현 중 “길 건너편에”를 뜻하는 영어 표현은?', pic: '', a: 'across from', w: ['next to', 'in front of', 'behind'] },
+  { s: 'en', lv: 'g6', q: '“Turn right at the corner.”에서 어느 쪽으로 돌아야 할까요?', en: 'Turn right at the corner.', pic: '', a: '모퉁이에서 오른쪽', w: ['모퉁이에서 왼쪽', '신호등 앞에서 뒤쪽', '횡단보도 앞에서 직진'] },
+  { s: 'en', lv: 'g6', q: '"I get up at seven o\'clock."은 무슨 뜻일까요?', en: "I get up at seven o'clock.", pic: '', a: '나는 7시에 일어난다.', w: ['나는 7시에 잠자리에 든다.', '나는 7시에 점심을 먹는다.', '나는 7시에 숙제를 끝낸다.'] },
+  { s: 'en', lv: 'g6', q: '“What do you do in your free time?”의 뜻은?', en: 'What do you do in your free time?', pic: '', a: '여가 시간에 무엇을 하니?', w: ['학교에서 무엇을 배우니?', '점심에 무엇을 먹었니?', '주말에 어디로 이사 가니?'] },
+  { s: 'en', lv: 'g6', q: '취미로 “사진 찍기”를 영어로 바르게 말한 것은?', pic: '📷', a: 'taking pictures', w: ['playing the piano', 'reading books', 'riding a bike'] },
+  { s: 'en', lv: 'g6', q: '“I brush my teeth after dinner.”의 뜻은?', en: 'I brush my teeth after dinner.', pic: '', a: '나는 저녁 식사 후에 이를 닦는다.', w: ['나는 아침 식사 전에 세수를 한다.', '나는 저녁 식사 전에 손을 씻는다.', '나는 점심 식사 후에 낮잠을 잔다.'] },
+  { s: 'en', lv: 'g6', q: '“When is your birthday?”에 대한 대답으로 알맞은 것은?', en: 'When is your birthday?', pic: '', a: "It's May 5th.", w: ["It's two o'clock.", "It's on the desk.", "I'm twelve years old."] },
+  { s: 'en', lv: 'g6', q: '1년 중 “9월”을 뜻하는 영어 낱말은?', pic: '', a: 'September', w: ['October', 'November', 'December'] },
+  { s: 'en', lv: 'g6', q: '“What time is it?”에 대한 대답으로 알맞은 것은?', en: 'What time is it?', pic: '⏰', a: "It's three thirty.", w: ["It's Monday.", "It's sunny.", "It's ten dollars."] },
+  { s: 'en', lv: 'g6', q: '“What day is it today?”라고 물었을 때 알맞은 대답은?', en: 'What day is it today?', pic: '', a: "It's Friday.", w: ["It's April 1st.", "It's five o'clock.", "It's windy."] },
+  { s: 'en', lv: 'g6', q: '“heavy”의 반대말로 알맞은 것은?', en: 'heavy', pic: '', a: 'light', w: ['dark', 'strong', 'long'] },
+  { s: 'en', lv: 'g6', q: '“early”의 반대말로 알맞은 것은?', en: 'early', pic: '', a: 'late', w: ['soon', 'fast', 'near'] },
+  { s: 'en', lv: 'g6', q: '“cheap”의 반대말로 알맞은 것은?', en: 'cheap', pic: '', a: 'expensive', w: ['small', 'clean', 'easy'] },
+  { s: 'en', lv: 'g6', q: '“difficult”의 반대말로 알맞은 것은?', en: 'difficult', pic: '', a: 'easy', w: ['hard', 'busy', 'quiet'] },
+  { s: 'en', lv: 'g6', q: '빈칸에 알맞은 말은? "I ... to school yesterday."', en: 'I ... to school yesterday.', pic: '', a: 'walked', w: ['walk', 'walks', 'walking'] },
+  { s: 'en', lv: 'g6', q: '빈칸에 알맞은 말은? "She is ... than her brother."', en: 'She is ... than her brother.', pic: '', a: 'younger', w: ['young', 'youngest', 'more young'] },
+  { s: 'en', lv: 'g6', q: '빈칸에 알맞은 말은? "We ... going to visit Busan tomorrow."', en: 'We ... going to visit Busan tomorrow.', pic: '', a: 'are', w: ['is', 'am', 'be'] },
+  { s: 'en', lv: 'g6', q: '빈칸에 알맞은 말은? "How ... is this cap?" (가격 묻기)', en: 'How ... is this cap?', pic: '', a: 'much', w: ['many', 'old', 'tall'] },
+  { s: 'sci', lv: 'g6', q: '태양계에서 스스로 빛을 내는 천체는 무엇일까요?', pic: '☀️', a: '태양', w: ['지구', '달', '화성'] },
+  { s: 'sci', lv: 'g6', q: '태양계 행성 중 태양에서 가장 가까운 행성은?', pic: '', a: '수성', w: ['금성', '지구', '목성'] },
+  { s: 'sci', lv: 'g6', q: '태양계 행성 중 크기가 가장 큰 행성은?', pic: '', a: '목성', w: ['토성', '지구', '해왕성'] },
+  { s: 'sci', lv: 'g6', q: '밤하늘에서 북쪽 방향을 찾는 데 길잡이가 되는 별은?', pic: '', a: '북극성', w: ['태양', '금성', '달'] },
+  { s: 'sci', lv: 'g6', q: '낮과 밤이 번갈아 생기는 까닭은?', pic: '', a: '지구의 자전', w: ['지구의 공전', '달의 공전', '태양의 자전'] },
+  { s: 'sci', lv: 'g6', q: '지구가 자전축을 중심으로 하루에 한 바퀴씩 도는 방향은?', pic: '', a: '서쪽에서 동쪽', w: ['동쪽에서 서쪽', '남쪽에서 북쪽', '북쪽에서 남쪽'] },
+  { s: 'sci', lv: 'g6', q: '계절의 변화가 생기는 주된 까닭은 지구의 자전축이 기울어진 채 무엇을 하기 때문일까요?', pic: '', a: '태양 주위를 공전', w: ['달 주위를 공전', '제자리에서 정지', '달의 크기가 변함'] },
+  { s: 'sci', lv: 'g6', q: '보름달에서 그믐달, 다시 보름달로 달의 모양이 변하는 까닭은?', pic: '🌙', a: '달이 지구 주위를 공전하기 때문', w: ['달이 스스로 빛을 내기 때문', '지구가 달 주위를 돌기 때문', '달의 크기가 실제로 커졌다 작아지기 때문'] },
+  { s: 'sci', lv: 'g6', q: '공기 중에 수증기가 포함된 정도를 나타내는 것은?', pic: '', a: '습도', w: ['기압', '풍향', '강수량'] },
+  { s: 'sci', lv: 'g6', q: '공기가 누르는 힘의 크기를 무엇이라고 할까요?', pic: '', a: '기압', w: ['습도', '기온', '이슬점'] },
+  { s: 'sci', lv: 'g6', q: '바람이 부는 주된 까닭은 두 지역의 무엇 차이 때문일까요?', pic: '', a: '기압 차이', w: ['습도 차이', '소리 차이', '색깔 차이'] },
+  { s: 'sci', lv: 'g6', q: '식물의 잎에서 빛과 이산화탄소, 물을 이용해 양분을 만드는 과정은?', pic: '🌿', a: '광합성', w: ['증산 작용', '호흡', '배설'] },
+  { s: 'sci', lv: 'g6', q: '식물에서 물이 수증기가 되어 잎의 기공을 통해 빠져나가는 현상은?', pic: '', a: '증산 작용', w: ['광합성', '소화 작용', '발효 작용'] },
+  { s: 'sci', lv: 'g6', q: '식물이 광합성을 할 때 만들어 내어 공기 중으로 내보내는 기체는?', pic: '', a: '산소', w: ['이산화탄소', '질소', '수소'] },
+  { s: 'sci', lv: 'g6', q: '생태계에서 햇빛을 이용해 스스로 양분을 만드는 생물은?', pic: '', a: '생산자', w: ['소비자', '분해자', '비생물 요소'] },
+  { s: 'sci', lv: 'g6', q: '죽은 생물이나 배설물을 분해하여 양분을 얻는 생물(곰팡이·세균 등)은?', pic: '', a: '분해자', w: ['생산자', '초식 동물', '육식 동물'] },
+  { s: 'sci', lv: 'g6', q: '생태계에서 먹고 먹히는 관계가 사슬처럼 연결된 것을 무엇이라고 할까요?', pic: '', a: '먹이 사슬', w: ['물질 순환', '생물 다양성', '기후 변화'] },
+  { s: 'sci', lv: 'g6', q: '물질이 빛과 열을 내면서 빠르게 산소와 결합해 타는 현상은?', pic: '🔥', a: '연소', w: ['증발', '응결', '용해'] },
+  { s: 'sci', lv: 'g6', q: '연소가 일어나기 위해 꼭 필요한 세 가지 조건은 탈 물질, 발화점 이상의 온도, 그리고 무엇일까요?', pic: '', a: '산소', w: ['질소', '이산화탄소', '수증기'] },
+  { s: 'sci', lv: 'g6', q: '타고 있는 알코올램프에 뚜껑을 덮어 불을 끄는 것은 무엇을 막는 방법일까요?', pic: '', a: '산소 공급 차단', w: ['탈 물질 제거', '이산화탄소 공급', '발화점 낮추기'] },
+  { s: 'sci', lv: 'g6', q: '전구에 불이 켜지려면 전지, 전선, 전구가 끊어지지 않고 어떻게 연결되어야 할까요?', pic: '', a: '닫힌 회로로 연결', w: ['중간이 끊어지게 연결', '전지의 같은 극끼리만 연결', '나무 막대로 연결'] },
+  { s: 'sci', lv: 'g6', q: '전기 회로에서 전기가 잘 통하는 물질(도체)은 어느 것일까요?', pic: '', a: '구리선', w: ['유리 막대', '플라스틱 자', '고무지우개'] },
+  { s: 'sci', lv: 'g6', q: '전구 두 개를 한 줄로 이어 연결(직렬연결)했을 때, 전구 한 개를 빼면 나머지 전구는 어떻게 될까요?', pic: '', a: '불이 꺼진다', w: ['더 밝아진다', '깜빡인다', '색이 변한다'] },
+  { s: 'sci', lv: 'g6', q: '소금이 물에 녹아 골고루 섞이는 현상을 무엇이라고 할까요?', pic: '', a: '용해', w: ['연소', '증발', '여과'] },
+  { s: 'sci', lv: 'g6', q: '소금물에서 물처럼 다른 물질을 녹이는 물질을 무엇이라고 할까요?', pic: '', a: '용매', w: ['용질', '용액', '침전물'] },
+  { s: 'sci', lv: 'g6', q: '물에 소금을 녹였을 때 녹기 전과 녹은 후의 전체 무게는 어떻게 될까요?', pic: '', a: '변하지 않고 같다', w: ['더 가벼워진다', '더 무거워진다', '절반으로 줄어든다'] },
+  { s: 'sci', lv: 'g6', q: '푸른색 리트머스 종이를 붉게 변화시키는 성질은?', pic: '', a: '산성', w: ['염기성', '중성', '자성'] },
+  { s: 'sci', lv: 'g6', q: '페놀프탈레인 용액을 떨어뜨렸을 때 붉은색으로 변하는 용액의 성질은?', pic: '', a: '염기성', w: ['산성', '중성', '산화성'] },
+  { s: 'sci', lv: 'g6', q: '다음 중 대표적인 산성 용액에 해당하는 것은?', pic: '🍋', a: '식초', w: ['비눗물', '석회수', '유리 세정제'] },
+  { s: 'sci', lv: 'g6', q: '붉은 양배추 지시약을 떨어뜨렸을 때 붉은색 계열로 변하는 용액은?', pic: '', a: '레몬즙', w: ['비눗물', '석회수', '베이킹 소다 용액'] },
+  { s: 'sci', lv: 'g6', q: '빛이 공기에서 물이나 유리로 비스듬히 나아갈 때 꺾이는 현상은?', pic: '', a: '빛의 굴절', w: ['빛의 직진', '빛의 흡수', '빛의 분산'] },
+  { s: 'sci', lv: 'g6', q: '가운데가 가장자리보다 볼록하여 햇빛을 한곳에 모을 수 있는 렌즈는?', pic: '🔍', a: '볼록 렌즈', w: ['오목 렌즈', '평면 거울', '프리즘'] },
+  { s: 'sci', lv: 'g6', q: '햇빛이 프리즘을 통과할 때 여러 가지 색의 빛으로 나뉘는 까닭은 색마다 무엇이 다르기 때문일까요?', pic: '🌈', a: '꺾이는 정도(굴절 정도)', w: ['무게', '온도', '소리'] },
+  { s: 'sci', lv: 'g6', q: '음식물을 몸에 흡수될 수 있도록 잘게 부수고 분해하는 기관은?', pic: '', a: '소화 기관', w: ['호흡 기관', '순환 기관', '배설 기관'] },
+  { s: 'sci', lv: 'g6', q: '몸에 필요한 산소를 들이마시고 이산화탄소를 내보내는 데 중요한 역할을 하는 기관은?', pic: '', a: '폐(허파)', w: ['위', '콩팥', '심장'] },
+  { s: 'sci', lv: 'g6', q: '온몸으로 혈액을 순환시키기 위해 끊임없이 뛰는 펌프 역할을 하는 기관은?', pic: '', a: '심장', w: ['간', '위', '작은창자'] },
+  { s: 'sci', lv: 'g6', q: '높은 곳에 있는 물체가 가지는 에너지는 무엇일까요?', pic: '', a: '위치 에너지', w: ['빛에너지', '소리 에너지', '화학 에너지'] },
+  { s: 'sci', lv: 'g6', q: '햇빛을 이용해 전기를 만드는 태양 전지판은 빛에너지를 무슨 에너지로 바꾸는 장치일까요?', pic: '', a: '전기 에너지', w: ['위치 에너지', '핵에너지', '소리 에너지'] },
+  { s: 'sci', lv: 'g6', q: '선풍기에 전기를 연결해 날개가 돌아갈 때, 전기 에너지는 주로 무슨 에너지로 바뀔까요?', pic: '', a: '운동 에너지', w: ['빛에너지', '화학 에너지', '위치 에너지'] }
 ];
 
 // ---- 수학·영어·과학을 번갈아 낸다 ----
@@ -1705,11 +1774,11 @@ function bankQuiz(subj, lv) {
   let cand = pool.filter(b => !bankUsed.has(b));
   if (!cand.length) { pool.forEach(b => bankUsed.delete(b)); cand = pool; }   // 다 나왔으면 처음부터 다시
   const b = pickOne(cand); bankUsed.add(b);
-  return { q: b.q, pic: b.pic || '', ans: b.a, ch: shuffle([b.a, ...b.w]), en: b.en };
+  return { q: b.q, pic: b.pic || '', ans: b.a, ch: shuffle([b.a, ...b.w]), en: b.en && b.en.replace(/\.\.\./g, ' blank ') };
 }
 function makeQuiz() {
   const lv = quizLevel(), subj = SUBJ[quizTurn++ % 3];
-  const q = subj === 'math' ? (lv === 'g4' ? quizG4() : lv === 'k6' ? quizK6() : quizK5()) : bankQuiz(subj, lv);
+  const q = subj === 'math' ? (lv === 'g6' ? quizG6() : lv === 'k7' ? quizK7() : quizK6()) : bankQuiz(subj, lv);
   q.subj = subj; q.lv = lv; return q;
 }
 // 문제 읽어 주기 (글을 못 읽는 동생들을 위해)
@@ -1744,7 +1813,7 @@ function openQuiz(p) {
   });
   $('btn-say').style.display = canSpeak ? '' : 'none';
   show('quiz'); Music.set('menu');
-  if (q.lv !== 'g4' || q.en) setTimeout(() => { if (quiz === q) speakQuiz(q); }, 300);
+  if (q.lv !== 'g6' || q.en) setTimeout(() => { if (quiz === q) speakQuiz(q); }, 300);
 }
 function answerQuiz(btn, val) {
   const q = quiz;
