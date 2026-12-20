@@ -52,6 +52,31 @@
   #bar span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: bold; text-shadow: 0 1px 2px #000; }
   #hud button { pointer-events: auto; font-size: 20px; width: 44px; height: 44px; border-radius: 12px; background: rgba(0,0,0,.45); }
   #help { position: fixed; left: 12px; bottom: 12px; z-index: 5; font-size: 15px; background: rgba(0,0,0,.4); padding: 8px 12px; border-radius: 12px; display: none; }
+  /* 엔딩 */
+  #scr-ending { background: #000; padding: 0; z-index: 12; overflow: hidden; justify-content: center; }
+  #end-cv { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #end-skip { position: absolute; right: 14px; top: 14px; z-index: 3; }
+  #end-box { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; width: 100%; height: 100%; padding: 16px; box-sizing: border-box; }
+  .end-big { font-size: clamp(28px, 7vw, 64px); font-weight: bold; text-shadow: 0 4px 0 #1b3a8a, 0 0 26px rgba(255,210,63,.8); animation: endPop .8s ease-out both; }
+  .end-mid { font-size: clamp(19px, 4.5vw, 34px); font-weight: bold; animation: endPop .6s ease-out both; }
+  @keyframes endPop { 0% { transform: scale(.2); opacity: 0; } 70% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+  .planet { width: min(52vw, 290px); aspect-ratio: 1; border-radius: 50%; position: relative; animation: planetRise 3s ease-out both;
+    background: radial-gradient(circle at 35% 30%, #fffbd0, #ffd23f 35%, #f08c00 70%, #7a3300); box-shadow: 0 0 60px #ffd23f, 0 0 150px rgba(255,180,0,.6); }
+  .planet::after { content: ''; position: absolute; left: -28%; right: -28%; top: 40%; height: 18%; border-radius: 50%; border: 6px solid rgba(255,255,255,.75); transform: rotate(-12deg); }
+  @keyframes planetRise { from { transform: translateY(70vh) scale(.3); } to { transform: none; } }
+  .parade-wrap { position: relative; width: 100%; height: 130px; overflow: hidden; }
+  .parade { position: absolute; left: 0; top: 10px; display: flex; gap: 28px; white-space: nowrap; animation: march 9s linear both; }
+  .parade span { display: inline-flex; flex-direction: column; align-items: center; font-size: 15px; font-weight: bold; animation: hop .42s ease-in-out infinite alternate; }
+  .parade b { font-size: clamp(46px, 11vw, 76px); line-height: 1.1; }
+  @keyframes march { from { transform: translateX(100vw); } to { transform: translateX(-100%); } }
+  @keyframes hop { from { transform: translateY(0); } to { transform: translateY(-16px); } }
+  .crown { font-size: clamp(80px, 18vw, 140px); line-height: 1; animation: crownDrop 1.5s cubic-bezier(.3,1.6,.5,1) both; filter: drop-shadow(0 0 22px #ffd23f); }
+  @keyframes crownDrop { from { transform: translateY(-90vh) rotate(-40deg); } to { transform: none; } }
+  .end-card { background: rgba(255,255,255,.12); border: 2px solid rgba(255,210,63,.7); border-radius: 20px; padding: 18px 26px; font-size: clamp(17px, 3.8vw, 24px); line-height: 1.75; animation: endPop .7s ease-out both; }
+  .credits-wrap { position: absolute; inset: 0; overflow: hidden; }
+  .credits { position: absolute; left: 0; right: 0; top: 100%; font-size: clamp(18px, 4vw, 26px); line-height: 1.9; animation: roll 18s linear forwards; }
+  .credits h3 { color: #ffd23f; margin: 30px 0 2px; font-size: 1.15em; }
+  @keyframes roll { to { transform: translateY(calc(-100% - 100vh)); } }
   #banner { position: fixed; left: 0; right: 0; top: 30%; text-align: center; font-size: clamp(30px, 8vw, 64px); font-weight: bold;
     z-index: 6; pointer-events: none; opacity: 0; transition: opacity .4s, transform .4s; text-shadow: 0 4px 0 #1b3a8a, 0 0 24px rgba(0,0,0,.6); transform: scale(.8); }
   #banner.on { opacity: 1; transform: scale(1); }
@@ -187,6 +212,12 @@
     <button class="big" id="btn-next">다음 스테이지 ▶</button>
     <button class="back" id="btn-stages">스테이지 선택</button>
   </div>
+</div>
+
+<div id="scr-ending" class="screen">
+  <canvas id="end-cv"></canvas>
+  <button class="small" id="end-skip">건너뛰기 ⏭</button>
+  <div id="end-box"></div>
 </div>
 
 <!-- 게임 화면 -->
@@ -1302,24 +1333,129 @@ function startLaunch() {
   const rk = P[STEPS].rocket; rk.add(ch.root);
   ch.root.position.set(0, 4.75, 0); ch.root.rotation.set(0, Math.PI / 2 - P[STEPS].ang, 0); ch.root.scale.setScalar(0.85); ch.body.scale.set(1, 1, 1);
   save.resume = null; persist(); updateHud();
-  showBanner('🚀 로켓 탑승!', '우주로 발사!'); SFX.rocket(); Music.set(null);
+  fxInit(); fxClear();
+  L = { lv: stage, cd: stage >= 2 ? 3 : 0, fly: 4.5 + (stage - 1) * 0.2, shoot: [] };
+  showBanner('🚀 로켓 탑승!', L.cd ? '카운트다운 준비!' : '우주로 발사!'); Music.set(null);
   setTouch(false);
 }
+// 스테이지가 올라갈수록 화려해지는 발사 (lv = 스테이지 번호)
+//  1 연기·불꽃 꼬리 / 2 카운트다운 / 3 충격파 고리 / 4 무지개 불꽃 / 5 불꽃놀이 / 6 별똥별
+//  7 더 큰 불꽃·화면 흔들림 / 8 로켓 회전·반짝이 고리 / 9 워프 빛줄기 / 10 하얀 섬광 → 엔딩
+let L = { lv: 1, cd: 0, fly: 4.5 }, shockRing = null;
+const fxCol = new THREE.Color();
 function updateLaunch(dt) {
   launchT += dt; T += dt;
-  const lp = P[STEPS], rk = lp.rocket, fl = rk.userData.flame;
+  const lp = P[STEPS], rk = lp.rocket, fl = rk.userData.flame, s = L.lv;
   animateChar(ch, dt, T, 0, false, 1);
-  fl.visible = true;
-  if (launchT < 1.3) { rk.position.x = rk.userData.bx + (Math.random() - 0.5) * 0.1; fl.scale.setScalar(0.4 + Math.random() * 0.3); }
-  else { rocketV += (20 + launchT * 15) * dt; rk.position.y += rocketV * dt; fl.scale.set(1, 1.2 + Math.random() * 0.8, 1); }
-  fl.material.color.setHSL(0.08 + Math.random() * 0.06, 1, 0.55);
+  const tt = launchT - L.cd;   // 점화 뒤 지난 시간 (카운트다운 중에는 음수)
+  if (tt < 0) {
+    const n = Math.ceil(-tt);
+    if (n !== L.n) { L.n = n; showBanner(String(n), n === 3 ? '카운트다운!' : ''); tone(660, 660, 0.14, 'square', 0.06); }
+    fl.visible = false;
+  } else {
+    if (!L.lit) { L.lit = true; SFX.rocket(); if (s >= 2) { showBanner('발사! 🚀', `발사 레벨 ${s}`); tone(1320, 1320, 0.45, 'square', 0.06); } }
+    fl.visible = true;
+    if (tt < 1.3) { rk.position.x = rk.userData.bx + (Math.random() - 0.5) * (0.1 + s * 0.03); fl.scale.setScalar(0.4 + Math.random() * 0.3); }
+    else {
+      if (!L.off) {   // 땅을 떠나는 순간
+        L.off = true;
+        if (s >= 3) {
+          if (!shockRing) { shockRing = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.25, 48), new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); shockRing.rotation.x = -Math.PI / 2; scene.add(shockRing); }
+          shockRing.position.set(lp.cx, lp.cy + 0.25, lp.cz); shockRing.visible = true; L.ringT = 0;
+          tone(120, 40, 0.6, 'sawtooth', 0.07);
+        }
+        for (let k = 0; k < 10 + s * 2; k++) { const a = Math.random() * 6.283, v = 3 + Math.random() * 3; fxSpawn(lp.cx, lp.cy + 0.4, lp.cz, { vx: Math.cos(a) * v, vy: 0.5 + Math.random(), vz: Math.sin(a) * v, drag: 1.5, life: 2, s0: 1.2, s1: 4, col: 0xdedede, op: 0.55 }); }
+      }
+      rocketV += (20 + tt * 15) * dt; rk.position.y += rocketV * dt;
+      const big = s >= 7 ? 1.5 : 1;
+      fl.scale.set(big, (1.2 + Math.random() * 0.8) * big, big);
+      if (s >= 8) rk.rotation.y += dt * 7;
+    }
+    if (s >= 4) fl.material.color.setHSL((T * 1.5) % 1, 1, 0.6); else fl.material.color.setHSL(0.08 + Math.random() * 0.06, 1, 0.55);
+  }
   const wx = lp.cx + rk.position.x, wy = lp.cy + rk.position.y, wz = lp.cz + rk.position.z;
   if (Math.random() < 0.8) spawnSpark(wx, wy - 0.8, wz, T);
-  const a = Math.atan2(lp.cz, lp.cx), R = Math.hypot(lp.cx, lp.cz) + 16;
-  camera.position.set(Math.cos(a + 0.3) * R, Math.max(lp.cy + 3, wy - 4), Math.sin(a + 0.3) * R);
+  if (tt >= 0) {
+    // 바닥 연기
+    if (tt < 3 && Math.random() < 0.6) { const a = Math.random() * 6.283; fxSpawn(lp.cx + Math.cos(a) * 0.8, lp.cy + 0.3, lp.cz + Math.sin(a) * 0.8, { vx: Math.cos(a) * 2, vy: 0.6, vz: Math.sin(a) * 2, drag: 1, life: 2.2, s0: 1, s1: 3.5, col: 0xcfcfcf, op: 0.45 }); }
+    // 불꽃 꼬리 (스테이지가 높을수록 굵게)
+    const nTrail = 1 + Math.floor(s * 0.5);
+    for (let k = 0; k < nTrail; k++) {
+      if (s >= 4) fxCol.setHSL((T * 1.5 + k * 0.1 + Math.random() * 0.1) % 1, 1, 0.6); else fxCol.setHSL(0.05 + Math.random() * 0.08, 1, 0.55 + Math.random() * 0.2);
+      fxSpawn(wx + (Math.random() - 0.5) * 0.6, wy - 1.3, wz + (Math.random() - 0.5) * 0.6, { vx: (Math.random() - 0.5) * 2, vy: rocketV * 0.75 - 4 - Math.random() * 4, vz: (Math.random() - 0.5) * 2, life: 0.6 + s * 0.04, s0: 1.4, s1: 0.2, add: true, col: fxCol });
+    }
+    if (tt > 1.3) {
+      // 불꽃놀이
+      if (s >= 5) { L.fw = (L.fw || 0) - dt; if (L.fw <= 0) { L.fw = Math.max(0.25, 1.1 - (s - 5) * 0.18); const a = Math.random() * 6.283, r = 5 + Math.random() * 6; fxBurst(wx + Math.cos(a) * r, wy + 3 + Math.random() * 8, wz + Math.sin(a) * r, 22 + s * 3, Math.random(), rocketV * 0.9); } }
+      // 별똥별
+      if (s >= 6) {
+        L.ss = (L.ss || 0) - dt;
+        if (L.ss <= 0) { L.ss = Math.max(0.2, 0.7 - (s - 6) * 0.12); const a = Math.random() * 6.283; (L.shoot = L.shoot || []).push({ x: wx + Math.cos(a) * 14, y: wy + 14 + Math.random() * 10, z: wz + Math.sin(a) * 14, vx: -Math.cos(a) * 10, vy: -12, vz: -Math.sin(a) * 10, t: 1.2 }); }
+      }
+      // 로켓 둘레를 도는 반짝이 고리
+      if (s >= 8) for (let k = 0; k < 2; k++) { const a = T * 8 + k * Math.PI; fxCol.setHSL((T + k * 0.5) % 1, 1, 0.7); fxSpawn(wx + Math.cos(a) * 2.2, wy + 1.5, wz + Math.sin(a) * 2.2, { vy: rocketV, life: 0.5, s0: 0.8, s1: 0.1, add: true, col: fxCol }); }
+      // 워프 빛줄기
+      if (s >= 9 && tt > 2) for (let k = 0; k < 3; k++) { const a = Math.random() * 6.283, r = 4 + Math.random() * 10; fxSpawn(wx + Math.cos(a) * r, wy + 25 + Math.random() * 10, wz + Math.sin(a) * r, { vy: rocketV - 90, life: 0.45, s0: 0.35, s1: 0.35, stretch: 14, add: true, col: 0xcfe8ff }); }
+    }
+  }
+  if (L.shoot) for (let k = L.shoot.length - 1; k >= 0; k--) {
+    const o = L.shoot[k]; o.t -= dt; o.x += o.vx * dt; o.y += (o.vy + rocketV) * dt; o.z += o.vz * dt;
+    fxSpawn(o.x, o.y, o.z, { vy: rocketV, life: 0.5, s0: 0.9, s1: 0.1, add: true, col: 0xfff3b0 });
+    if (o.t <= 0) L.shoot.splice(k, 1);
+  }
+  if (shockRing && shockRing.visible) { L.ringT += dt; const k = L.ringT / 1.2; shockRing.scale.setScalar(1 + k * 16); shockRing.material.opacity = Math.max(0, 1 - k); if (k >= 1) shockRing.visible = false; }
+  // 카메라 (7단계부터 발사 순간 화면이 흔들림)
+  const a = Math.atan2(lp.cz, lp.cx), R = Math.hypot(lp.cx, lp.cz) + 16 + (s >= 9 ? 4 : 0);
+  const shake = s >= 7 && tt > 1.1 && tt < 3.2 ? 0.08 * (s - 5) : 0;
+  camera.position.set(Math.cos(a + 0.3) * R + (Math.random() - 0.5) * shake, Math.max(lp.cy + 3, wy - 4) + (Math.random() - 0.5) * shake, Math.sin(a + 0.3) * R);
   look.set(wx, wy + 1.5, wz); camera.lookAt(look);
-  if (launchT > 4.5) showClear();
+  if (s >= 10 && !L.flash && tt > L.fly - 0.5) {   // 마지막 스테이지: 하얀 섬광
+    L.flash = true; const f = $('fade'); f.style.transition = 'none'; f.style.opacity = '1';
+    setTimeout(() => { f.style.transition = 'opacity 1.4s'; f.style.opacity = '0'; }, 450);
+  }
+  if (tt > L.fly) { if (stage === STAGES) startEnding(); else showClear(); }
 }
+
+// ---------- 발사 효과용 작은 빛 알갱이 ----------
+const fxGeo = new THREE.SphereGeometry(0.18, 8, 6), fx = []; let fxIdx = 0;
+function fxInit() {
+  if (fx.length) return;
+  for (let k = 0; k < 240; k++) {
+    const m = new THREE.Mesh(fxGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, fog: false }));
+    m.visible = false; m.frustumCulled = false; scene.add(m); fx.push({ m, life: 0, max: 1 });
+  }
+}
+function fxSpawn(x, y, z, o) {
+  if (!fx.length) return;
+  const p = fx[fxIdx++ % fx.length], mat = p.m.material;
+  p.life = p.max = o.life || 1; p.vx = o.vx || 0; p.vy = o.vy || 0; p.vz = o.vz || 0; p.g = o.g || 0; p.drag = o.drag || 0;
+  p.s0 = o.s0 || 1; p.s1 = o.s1 === undefined ? p.s0 : o.s1; p.op = o.op === undefined ? 1 : o.op; p.stretch = o.stretch || 0;
+  mat.color.set(o.col === undefined ? 0xffffff : o.col);
+  const bl = o.add ? THREE.AdditiveBlending : THREE.NormalBlending;
+  if (mat.blending !== bl) { mat.blending = bl; mat.needsUpdate = true; }
+  mat.opacity = p.op; p.m.position.set(x, y, z); p.m.scale.setScalar(p.s0); p.m.visible = true;
+}
+function fxBurst(x, y, z, n, hue, vy0 = 0) {
+  for (let k = 0; k < n; k++) {
+    const u = Math.random() * 2 - 1, a = Math.random() * 6.283, r = Math.sqrt(1 - u * u), v = 7 + Math.random() * 3;
+    fxCol.setHSL((hue + Math.random() * 0.1) % 1, 1, 0.62);
+    fxSpawn(x, y, z, { vx: r * Math.cos(a) * v, vy: vy0 + u * v, vz: r * Math.sin(a) * v, g: 4, drag: 1.2, life: 1.3, s0: 0.9, s1: 0.25, add: true, col: fxCol });
+  }
+  tone(240 + Math.random() * 120, 60, 0.35, 'triangle', 0.05);
+}
+function updateFx(dt) {
+  for (const p of fx) if (p.life > 0) {
+    p.life -= dt; if (p.life <= 0) { p.m.visible = false; continue; }
+    const k = 1 - p.life / p.max;
+    if (p.drag) { const d = Math.exp(-p.drag * dt); p.vx *= d; p.vy *= d; p.vz *= d; }
+    p.vy -= p.g * dt;
+    p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt;
+    const sc = p.s0 + (p.s1 - p.s0) * k;
+    if (p.stretch) p.m.scale.set(sc, sc * p.stretch, sc); else p.m.scale.setScalar(sc);
+    p.m.material.opacity = p.op * (1 - k * k);
+  }
+}
+function fxClear() { for (const p of fx) { p.life = 0; p.m.visible = false; } if (shockRing) shockRing.visible = false; L.shoot = []; }
 
 // ---------- 카메라 ----------
 let camAng = 0, camY = 5; const look = new THREE.Vector3();
@@ -1793,7 +1929,15 @@ const plainText = h => h.replace(/<span class="fr"><i>(\d+)<\/i><i>(\d+)<\/i><\/
 let voices = [], speakTimer = 0; const keepU = [];   // keepU: 말하는 중에 지워지지 않게 붙잡아 둠
 const loadVoices = () => { if (canSpeak) voices = speechSynthesis.getVoices() || []; };
 if (canSpeak) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
-const pickVoice = lang => voices.find(v => v.lang.replace('_', '-') === lang) || voices.find(v => v.lang.slice(0, 2).toLowerCase() === lang.slice(0, 2));
+// 목소리 고르기: 언어가 정확히 맞는 것 → 구글 목소리(안드로이드에서 가장 자연스러움) → 기기 안에 있는 것 순서
+const normLang = l => String(l || '').replace('_', '-').toLowerCase();
+function pickVoice(lang) {
+  const L = lang.toLowerCase(), pre = L.slice(0, 2);
+  const c = voices.filter(v => normLang(v.lang).slice(0, 2) === pre);
+  if (!c.length) return null;
+  const score = v => (normLang(v.lang) === L ? 8 : 0) + (/google/i.test(v.name) ? 4 : 0) + (/한국|korean|yuna|heami|sunhi/i.test(v.name) && pre === 'ko' ? 2 : 0) + (v.localService ? 1 : 0);
+  return c.slice().sort((a, b) => score(b) - score(a))[0];
+}
 // 처음 누르는 순간에 음성 장치를 깨워 둔다 (휴대폰은 사용자가 만진 뒤에야 소리가 나는 경우가 많다)
 let speakUnlocked = false;
 const unlockSpeak = () => {
@@ -1801,31 +1945,52 @@ const unlockSpeak = () => {
   try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch (e) { }
 };
 window.addEventListener('pointerdown', unlockSpeak, { once: true }); window.addEventListener('keydown', unlockSpeak, { once: true });
-function speakQuiz(q) {
-  if (!canSpeak || !save.sound || !q) return;
-  const ss = speechSynthesis; clearTimeout(speakTimer); ss.cancel(); loadVoices();
-  const say = (t, lang, rate) => {
+// 한 문장씩 차례로 말한다: 앞 문장이 끝난 뒤에 다음 문장을 넣어야
+// 안드로이드에서 영어 목소리가 한국어 문장까지 읽어 '외국 사람' 말투가 되는 일이 없다
+let speakGen = 0;
+function speakList(items, guard) {
+  if (!canSpeak || !save.sound || !items.length) return;
+  const ss = speechSynthesis, gen = ++speakGen; clearTimeout(speakTimer); ss.cancel(); loadVoices();
+  let i = 0;
+  const next = () => {
+    if (gen !== speakGen || i >= items.length || (guard && !guard())) return;
+    const [t, lang, rate] = items[i++];
     const u = new SpeechSynthesisUtterance(t), v = pickVoice(lang);
-    if (v) u.voice = v; u.lang = v ? v.lang : lang; u.rate = rate; u.volume = 1;
+    u.lang = lang; if (v) u.voice = v; u.rate = rate; u.pitch = 1; u.volume = 1;
+    let done = false;
+    const fin = () => { if (done) return; done = true; clearTimeout(speakTimer); if (gen === speakGen) speakTimer = setTimeout(next, 120); };
+    u.onend = fin; u.onerror = fin;
     keepU.push(u); if (keepU.length > 12) keepU.shift();
-    ss.speak(u);
-  };
-  const ko = h => plainText(String(h)).replace(/ = (?!\?)/g, ' 은 ').replace(/\+/g, ' 더하기 ').replace(/ - /g, ' 빼기 ').replace(/×/g, ' 곱하기 ').replace(/÷/g, ' 나누기 ').replace(/= \?/g, ' 는?').replace(/…/g, ' ').replace(/□/g, ' 빈칸 ').replace(/←/g, ' ');
-  // cancel 바로 뒤에 말하면 일부 브라우저가 소리를 삼키므로 잠깐 쉬었다가 시작
-  speakTimer = setTimeout(() => {
-    if (state !== 'quiz' || quiz !== q || q.done) return;
     if (ss.paused) ss.resume();
-    if (q.en) say(q.en, 'en-US', 0.8);
-    say(ko(q.q), 'ko-KR', 0.95);
-    if (q.en) say(q.en, 'en-US', 0.8);
-    // 글을 잘 못 읽는 린우·연우를 위해 보기도 읽어 준다 (글자·숫자가 있는 보기만)
-    if (q.lv !== 'g6') {
-      const t = q.ch.map(c => ko(c).trim());
-      if (t.every(x => /[0-9A-Za-z가-힣]/.test(x))) say('보기는, ' + t.map((x, k) => (k + 1) + '번, ' + x).join(', '), 'ko-KR', 0.95);
-    }
-  }, 180);
+    ss.speak(u);
+    speakTimer = setTimeout(fin, 1500 + t.length * 260 / rate);   // onend가 오지 않는 기기 대비
+  };
+  speakTimer = setTimeout(next, 180);   // cancel 바로 뒤에 말하면 소리를 삼키는 브라우저가 있다
 }
-const stopSpeak = () => { if (canSpeak) { clearTimeout(speakTimer); speechSynthesis.cancel(); } };
+const koSay = h => plainText(String(h)).replace(/ = (?!\?)/g, ' 은 ').replace(/\+/g, ' 더하기 ').replace(/ - /g, ' 빼기 ').replace(/×/g, ' 곱하기 ').replace(/÷/g, ' 나누기 ').replace(/= \?/g, ' 는?').replace(/…/g, ' ').replace(/□/g, ' 빈칸 ').replace(/←/g, ' ');
+const escRe = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const isLatin = t => /[A-Za-z]/.test(t) && !/[가-힣]/.test(t);
+const JOSA = { 은: '은', 는: '은', 이: '이', 가: '이', 을: '을', 를: '을', 과: '과', 와: '과', 에: '에', 의: '의' };
+function speakQuiz(q) {
+  if (!q) return;
+  const kid = q.lv !== 'g6', items = [];
+  let kq = q.q;
+  // 린우·연우: 한국어 문장 속 영어 낱말은 한국어 목소리로 읽지 않고 '이 영어 낱말'로 바꾼다 (영어는 영어 목소리로 따로 읽음)
+  if (kid && q.en) kq = kq.replace(new RegExp('[“"]?' + escRe(q.en) + '[”"]?(은|는|이|가|을|를|과|와|에|의)?', 'g'), (m, j) => '이 영어 낱말' + (JOSA[j] || ''));
+  if (q.en) items.push([q.en, 'en-US', 0.8]);
+  items.push([koSay(kq), 'ko-KR', kid ? 0.9 : 0.95]);
+  if (q.en) items.push([q.en, 'en-US', 0.8]);
+  if (kid) {   // 보기도 읽어 준다 (영어 보기는 영어 목소리로)
+    const t = q.ch.map(c => koSay(c).trim());
+    if (t.every(x => /[0-9A-Za-z가-힣]/.test(x))) {
+      if (!t.some(isLatin)) items.push(['보기는, ' + t.map((x, k) => (k + 1) + '번, ' + x).join(', '), 'ko-KR', 0.9]);
+      else { items.push(['보기는', 'ko-KR', 0.9]);
+      t.forEach((x, k) => { if (isLatin(x)) { items.push([(k + 1) + '번', 'ko-KR', 0.9]); items.push([x, 'en-US', 0.8]); } else items.push([(k + 1) + '번, ' + x, 'ko-KR', 0.9]); }); }
+    }
+  }
+  speakList(items, () => state === 'quiz' && quiz === q && !q.done);
+}
+const stopSpeak = () => { if (canSpeak) { speakGen++; clearTimeout(speakTimer); speechSynthesis.cancel(); } };
 
 let quiz = null; const quizStats = { n: 0, first: 0 };
 function openQuiz(p) {
@@ -1869,7 +2034,7 @@ function closeQuiz(q) {
 }
 
 // ================= 화면(UI) =================
-const screens = ['title', 'char', 'mode', 'stage', 'resume', 'pause', 'clear', 'quiz'];
+const screens = ['title', 'char', 'mode', 'stage', 'resume', 'pause', 'clear', 'quiz', 'ending'];
 function show(name) { screens.forEach(s => $('scr-' + s).classList.toggle('show', s === name)); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
 let bannerTimer = 0;
 function showBanner(text, small) { const b = $('banner'); b.innerHTML = text + (small ? `<small>${small}</small>` : ''); b.classList.add('on'); clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.classList.remove('on'), 2000); }
@@ -1943,7 +2108,7 @@ function goMenu() {
   clearTimeout(bannerTimer); $('banner').classList.remove('on');
   if (ch) { ch.root.removeFromParent(); disposeTree(ch.root); ch = null; }
   shadow.visible = false; pointer.visible = false;
-  stage = 1; buildWorld(1);
+  fxClear(); stage = 1; buildWorld(1);
   pl.last = 0; curZone = 0; quiz = null; Music.set('menu'); Music.vol(1);
 }
 
@@ -1953,7 +2118,7 @@ function startStage(s, fromCp) {
   if (ch) { ch.root.removeFromParent(); disposeTree(ch.root); ch = null; }
   buildWorld(s);
   ch = buildCharacter(save.char, s); scene.add(ch.root);
-  T = 0; birdHi = -9; elapsed = 0; falls = 0; monsMet = []; quiz = null; quizStats.n = 0; quizStats.first = 0; quizTurn = ri(0, 2);
+  fxClear(); T = 0; birdHi = -9; elapsed = 0; falls = 0; monsMet = []; quiz = null; quizStats.n = 0; quizStats.first = 0; quizTurn = ri(0, 2);
   weather = 'clear'; effWeather = 'clear'; wTimer = s === 1 ? 25 : 15 + Math.random() * 8;
   pl.maxIdx = fromCp || 0; curZone = Math.min(9, Math.floor(pl.maxIdx / ZONE_LEN));
   for (const p of P) if (p.type === 'check' && p.i <= pl.maxIdx && p.i > 0) { p.reached = true; p.mesh.userData.flagMat.color.set(0x38b000); }
@@ -1968,13 +2133,17 @@ function startStage(s, fromCp) {
   showBanner(`스테이지 ${s}`, `${ZONES[curZone].icon} ${ZONES[curZone].name}${s > 1 ? ' · 새 보상: ' + REWARDS[s - 1] : ''}<br>${how}`);
 }
 
-function showClear() {
-  state = 'clear'; SFX.clear();
+function recordClear() {
   const starsN = falls === 0 ? 3 : falls <= 5 ? 2 : 1;
   const prev = save.best[stage];
   if (!prev || starsN > prev.stars || (starsN === prev.stars && elapsed < prev.time)) save.best[stage] = { stars: starsN, time: Math.round(elapsed) };
   if (stage < STAGES) save.unlocked = Math.max(save.unlocked, stage + 1);
   save.resume = null; persist();
+  return starsN;
+}
+function showClear() {
+  state = 'clear'; SFX.clear();
+  const starsN = recordClear();
   $('hud').classList.remove('show'); setTouch(false);
   const m = Math.floor(elapsed / 60), sec = Math.round(elapsed % 60);
   $('clear-title').textContent = stage === STAGES ? '🎉 모든 스테이지 클리어! 🎉' : `스테이지 ${stage} 클리어!`;
@@ -1985,6 +2154,104 @@ function showClear() {
   $('clear-reward').textContent = stage < STAGES ? `다음 스테이지 보상: ${REWARDS[stage]} ✨` : '시우는 우주 최고의 점프왕! 👑';
   $('btn-next').style.display = stage < STAGES ? '' : 'none';
   show('clear');
+}
+
+// ---------- 엔딩: 우주 축하 퍼레이드 ----------
+let endTimers = [], endRaf = 0, endFw = 0, endWarp = 0, endParts = [], endStars = [], endLast = 0, endBurstT = 0;
+const eunNeun = w => { const c = w.charCodeAt(w.length - 1) - 0xAC00; return c >= 0 && c < 11172 && c % 28 ? '은' : '는'; };
+function endFrame(now) {
+  endRaf = requestAnimationFrame(endFrame);
+  const cv = $('end-cv'), g = cv.getContext('2d');
+  const W = cv.clientWidth, H = cv.clientHeight; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const dt = Math.min(0.05, (now - endLast) / 1000 || 0.016); endLast = now;
+  g.globalCompositeOperation = 'source-over'; g.fillStyle = endWarp > 0.1 ? 'rgba(0,0,12,0.35)' : 'rgba(0,0,12,0.28)'; g.fillRect(0, 0, W, H);
+  // 별 (워프 중에는 빛줄기)
+  const cx = W / 2, cy = H / 2;
+  for (const s of endStars) {
+    const z0 = s.z; s.z -= dt * (0.08 + endWarp * 1.6); if (s.z < 0.02) { s.x = Math.random() * 2 - 1; s.y = Math.random() * 2 - 1; s.z = 1; continue; }
+    const x = cx + s.x / s.z * W * 0.5, y = cy + s.y / s.z * H * 0.5, x0 = cx + s.x / z0 * W * 0.5, y0 = cy + s.y / z0 * H * 0.5;
+    g.strokeStyle = `rgba(255,255,255,${Math.min(1, 1.2 - s.z)})`; g.lineWidth = Math.max(1, 2.5 - s.z * 2);
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x + 0.6, y + 0.6); g.stroke();
+  }
+  // 불꽃놀이
+  if (endFw > 0) {
+    endBurstT -= dt;
+    if (endBurstT <= 0) {
+      endBurstT = 0.55 / endFw;
+      const bx = W * (0.12 + Math.random() * 0.76), by = H * (0.1 + Math.random() * 0.45), hue = Math.random() * 360, n = 50 + Math.floor(Math.random() * 30);
+      for (let k = 0; k < n; k++) { const a = Math.random() * 6.283, v = 80 + Math.random() * 170; endParts.push({ x: bx, y: by, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1.4 + Math.random() * 0.6, max: 2, col: `hsl(${(hue + Math.random() * 40) | 0},100%,65%)` }); }
+      tone(300 + Math.random() * 200, 50, 0.4, 'triangle', 0.045);
+    }
+  }
+  g.globalCompositeOperation = 'lighter';
+  for (let k = endParts.length - 1; k >= 0; k--) {
+    const p = endParts[k]; p.life -= dt; if (p.life <= 0) { endParts.splice(k, 1); continue; }
+    p.vx *= Math.exp(-1.4 * dt); p.vy = p.vy * Math.exp(-1.4 * dt) + 90 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    g.globalAlpha = Math.min(1, p.life); g.fillStyle = p.col; g.beginPath(); g.arc(p.x, p.y, 2.6, 0, 6.283); g.fill();
+  }
+  g.globalAlpha = 1;
+}
+function fanfare(d = 0) {
+  const n = [523, 523, 523, 659, 784, 659, 784, 1046], t = [0, .16, .32, .5, .8, 1.0, 1.16, 1.45];
+  n.forEach((f, i) => { tone(f, f, i === 7 ? 0.9 : 0.2, 'square', 0.05, d + t[i]); tone(f / 2, f / 2, i === 7 ? 0.9 : 0.2, 'triangle', 0.06, d + t[i]); });
+}
+function endStop() { endTimers.forEach(clearTimeout); endTimers = []; cancelAnimationFrame(endRaf); endRaf = 0; endFw = 0; endParts = []; stopSpeak(); }
+function startEnding() {
+  recordClear();
+  state = 'ending'; Music.set(null); fxClear(); $('hud').classList.remove('show'); setTouch(false);
+  endStop(); endStars = Array.from({ length: 170 }, () => ({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, z: Math.random() })); endWarp = 1; endLast = performance.now();
+  show('ending'); endRaf = requestAnimationFrame(endFrame);
+  const box = $('end-box'), name = CHARS[save.char].name;
+  const at = (sec, fn) => endTimers.push(setTimeout(() => { if (state === 'ending') fn(); }, sec * 1000));
+  const scene_ = html => { box.innerHTML = html; };
+  const say = t => speakList([[t, 'ko-KR', 0.95]]);
+  $('end-skip').style.display = '';
+  scene_('<div class="end-big">우주 끝까지 슝~! 🚀</div>');
+  tone(200, 1200, 2.5, 'sawtooth', 0.04);
+  at(3, () => { endWarp = 0; scene_('<div class="planet"></div><div class="end-big">🌟 점프왕 별에 도착! 🌟</div>'); SFX.clear(); say('점프왕 별에 도착했어요!'); });
+  at(7.5, () => {
+    const items = MONS.map((M, k) => save.mons.includes(k) ? `<span style="animation-delay:${(k % 3) * 0.14}s"><b>${M.icon}</b>${M.name}</span>` : `<span style="animation-delay:${(k % 3) * 0.14}s;opacity:.55"><b>❔</b>비밀 친구</span>`).join('');
+    const me = `<span><b>${['🟧', '🧑‍🚀', '🦸', '👦', '🧒', '👧'][save.char] || '🙂'}</b>👑 ${name}</span>`;
+    scene_(`<div class="end-mid">🎺 친구들이 축하하러 왔어요! 🎺</div><div class="parade-wrap"><div class="parade">${me}${items}</div></div><div class="end-mid" style="font-size:clamp(15px,3.4vw,22px);opacity:.9">친구 도감 ${save.mons.length} / ${MONS.length}</div>`);
+    say('친구들이 축하하러 왔어요!');
+    [0, 0.9, 1.8, 2.7, 3.6, 4.5, 5.4, 6.3].forEach((d, i) => tone(i % 2 ? 392 : 523, i % 2 ? 392 : 523, 0.12, 'triangle', 0.06, d));
+  });
+  at(16.5, () => {
+    endFw = 1.6; fanfare();
+    scene_(`<div class="crown">👑</div><div class="end-big">${name}${eunNeun(name)}<br>우주 최고의 점프왕!</div>`);
+    say(`${name}${eunNeun(name)} 우주 최고의 점프왕! 정말 대단해요!`);
+  });
+  at(22.5, () => {
+    endFw = 0.7;
+    let st = 0, tm = 0, cl = 0;
+    for (let k = 1; k <= STAGES; k++) { const b = save.best[k]; if (b) { st += b.stars; tm += b.time; cl++; } }
+    const mm = Math.floor(tm / 60), ss = tm % 60;
+    scene_(`<div class="end-mid">🏆 점프왕 기록 🏆</div><div class="end-card">
+      ⭐ 모은 별 ${st} / ${STAGES * 3}<br>🚀 깬 스테이지 ${cl} / ${STAGES}<br>⏱️ 최고 기록을 모두 더하면 ${mm}분 ${ss}초<br>🐾 만난 친구 ${save.mons.length} / ${MONS.length}<br>
+      💧 이번 판 떨어진 횟수 ${falls}번${quizStats.n ? `<br>📚 이번 판 퀴즈 ${quizStats.n}문제 중 ${quizStats.first}문제 한 번에 정답` : ''}</div>`);
+  });
+  at(29, () => {
+    endFw = 0.35; Music.set('space');
+    const friends = MONS.filter((M, k) => save.mons.includes(k)).map(M => M.icon + ' ' + M.name).join('<br>') || '다음에 꼭 만나요!';
+    scene_(`<div class="credits-wrap"><div class="credits">
+      <div class="end-big" style="animation:none">시우의 우주 점프맵</div>
+      <h3>⭐ 주인공 ⭐</h3>시우 · 연우 · 린우
+      <h3>🐾 함께한 친구들</h3>${friends}
+      <h3>🎮 오늘의 점프왕</h3>👑 ${name}
+      <h3>🛠️ 만든 팀</h3>Claude (팀장) · agy · codex
+      <h3>💛 고마워요</h3>끝까지 올라가 줘서 정말 고마워요!<br>다음 모험에서 또 만나요!
+      <div class="end-big" style="animation:none;margin-top:60px">THE END</div></div></div>`);
+  });
+  at(48, endFinal);
+}
+function endFinal() {
+  endTimers.forEach(clearTimeout); endTimers = []; endFw = Math.max(endFw, 0.6); endWarp = 0;
+  $('end-skip').style.display = 'none';
+  $('end-box').innerHTML = `<div class="crown" style="font-size:clamp(60px,13vw,100px)">👑</div><div class="end-big">THE END</div>
+    <div class="end-mid" style="font-size:clamp(16px,3.6vw,24px)">모든 스테이지를 깼어요! 다시 도전해서 별 3개를 모아 보세요 ⭐</div>
+    <div class="row"><button class="big" id="btn-end-stages">스테이지 선택</button><button class="back" id="btn-end-title">처음 화면</button></div>`;
+  $('btn-end-stages').onclick = () => { SFX.click(); endStop(); goMenu(); buildStageGrid(); show('stage'); };
+  $('btn-end-title').onclick = () => { SFX.click(); endStop(); goMenu(); show('title'); };
 }
 
 function togglePause() {
@@ -2009,6 +2276,7 @@ document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { SFX.cl
 $('btn-pause').onclick = () => togglePause();
 $('btn-continue').onclick = () => togglePause();
 $('btn-quit').onclick = () => { goMenu(); buildStageGrid(); show('stage'); };
+$('end-skip').onclick = () => { SFX.click(); stopSpeak(); endFinal(); };
 $('btn-next').onclick = () => { SFX.click(); startStage(Math.min(STAGES, stage + 1), 0); };
 $('btn-stages').onclick = () => { goMenu(); buildStageGrid(); show('stage'); };
 
@@ -2058,6 +2326,7 @@ function loop(now) {
     updateHud();
     updateSky(camera.position.y - 4);
   } else if (state === 'launch') { updateLaunch(dt); updateSky(camera.position.y); }
+  if (fx.length) updateFx(dt);
   else if (state === 'menu') { updateMenuCam(dt); updateSky(camera.position.y); }
   else if (state === 'pause' || state === 'quiz') { updateSky(camera.position.y - 4); }
   updateVisuals(dt);
