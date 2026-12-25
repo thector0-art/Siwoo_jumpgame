@@ -300,6 +300,7 @@
 </script>
 <script src="three.bundle.min.js"></script>
 <script src="planets.js"></script>
+<script src="music.js"></script>
 <script type="module">
 const PK = window.PlanetKit, PLANETS = PK.PLANETS;
 window.__gameLoaded = true;
@@ -395,6 +396,7 @@ let actx = null;
 function audio() { if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (actx && actx.state === 'suspended') actx.resume(); return actx; }
 function tone(f1, f2, dur, type = 'square', vol = 0.06, delay = 0) {
   if (!save.sound) return; const a = audio(); if (!a) return;
+  vol *= 1.5;   // 풍성해진 배경음악에 묻히지 않게
   const t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
   o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f2), t + dur);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
@@ -423,71 +425,33 @@ const SFX = {
   right: () => { [784, 988, 1175, 1568].forEach((f, i) => tone(f, f, 0.12, 'triangle', 0.08, i * 0.07)); },
 };
 
-// ================= 배경음악 (직접 만든 곡, 소리 파일 없이 합성) =================
-// 한 곡 = 4마디 x 8칸(8분음표) = 32칸. 숫자는 피아노 건반 번호(60 = 가운데 도), null = 쉼
-const SONGS = {
-  menu: { bpm: 92, lead: 'triangle', lv: 0.07, drums: false, arp: false, pad: false,
-    chords: [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60]],
-    mel: [72, null, null, 76, 79, null, 76, null,  74, null, null, 71, 74, null, null, null,
-          72, null, null, 76, 81, null, 79, null,  77, null, 76, null, 74, null, null, null] },
-  play: { bpm: 136, lead: 'square', lv: 0.032, drums: true, arp: true, pad: false,
-    chords: [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]],
-    mel: [72, 74, 76, 79, 76, null, 74, 72,  69, 72, 76, null, 74, 72, 69, null,
-          65, 69, 72, 77, 76, 74, 72, null,  71, 74, 79, null, 77, 76, 74, 71] },
-  space: { bpm: 100, lead: 'sine', lv: 0.07, drums: false, arp: true, pad: true,
-    chords: [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]],
-    mel: [81, null, 76, null, 72, null, 76, null,  77, null, 72, null, 69, null, 72, null,
-          79, null, 76, null, 72, null, 67, null,  74, null, 71, null, 67, null, null, null] },
-};
-SONGS.boss = { bpm: 150, lead: 'square', lv: 0.03, drums: true, arp: true, pad: false,
-  chords: [[57, 60, 64], [57, 60, 64], [53, 57, 60], [52, 56, 59]],
-  mel: [69, null, 69, 72, 71, null, 69, null, 76, null, 74, 72, 71, 72, 69, null, 65, null, 69, 72, 77, null, 76, 74, 76, null, 71, 68, 71, null, 76, null] };
-const midiHz = n => 440 * Math.pow(2, (n - 69) / 12);
+// ================= 배경음악 (곡과 악기는 music.js) =================
 const Music = {
-  tr: 0, sp: 1,   // 행성마다 음 높이와 빠르기를 다르게
-  cur: null, step: 0, next: 0, out: null, noiseBuf: null, timer: 0,
-  set(name) { if (this.cur === name) return; this.cur = name; this.step = 0; this.next = 0; if (!this.timer) this.timer = setInterval(() => this.tick(), 50); },
-  vol(v) { if (this.out) this.out.gain.setTargetAtTime(v, actx.currentTime, 0.2); this.want = v; },
+  planet: 0, tr: 0, sp: 1,   // 행성마다 다른 곡, 음 높이, 빠르기
+  cur: null, band: null, timer: 0, fresh: false, want: 1,
+  get out() { return this.band && this.band.out; },
+  set(name) {
+    if (this.cur === name) return;
+    this.cur = name; this.fresh = true;
+    if (!name && this.band) this.band.stop(0.4);
+    if (!this.timer) this.timer = setInterval(() => this.tick(), 50);
+  },
+  // 효과음이 잘 들리는 크기로 틀고, 문제를 읽어 줄 때는 더 작게 줄인다
+  level() { return save.music ? this.want * (this.hush ? 0.25 : 0.8) : 0; },
+  vol(v) { this.want = v; if (this.out) this.out.gain.setTargetAtTime(this.level(), actx.currentTime, 0.15); },
   tick() {
     if (!save.music || !this.cur || !actx || actx.state !== 'running') return;
-    const a = actx;
-    if (!this.out) { this.out = a.createGain(); this.out.gain.value = this.want ?? 1; this.out.connect(a.destination); }
-    const S = SONGS[this.cur], sl = 60 / S.bpm / 2 / (this.cur === 'menu' ? 1 : this.sp);
-    if (this.next < a.currentTime) this.next = a.currentTime + 0.05;
-    while (this.next < a.currentTime + 0.25) { this.play(S, this.step % 32, this.next, sl); this.next += sl; this.step++; }
-  },
-  note(f, t, dur, type, vol) {
-    const a = actx, o = a.createOscillator(), g = a.createGain();
-    o.type = type; o.frequency.setValueAtTime(f, t);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(this.out); o.start(t); o.stop(t + dur + 0.05);
-  },
-  noise(t, dur, vol) {
-    const a = actx;
-    if (!this.noiseBuf) { const n = a.sampleRate * 0.2, b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; this.noiseBuf = b; }
-    const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
-    s.buffer = this.noiseBuf; f.type = 'highpass'; f.frequency.value = 6000;
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f); f.connect(g); g.connect(this.out); s.start(t); s.stop(t + dur + 0.02);
-  },
-  play(S, i, t, sl) {
-    const ch = S.chords[i >> 3], mh = n => midiHz(n + (this.cur === 'menu' ? 0 : this.tr));
-    // 멜로디: 다음 칸이 쉼이면 길게
-    const m = S.mel[i];
-    if (m != null) { let len = 1; while (len < 4 && S.mel[(i + len) % 32] == null) len++; this.note(mh(m), t, sl * len * 0.9, S.lead, S.lv); }
-    // 베이스
-    if (i % 4 === 0) this.note(mh(ch[0] - 24), t, sl * 3.5, 'triangle', 0.09);
-    // 화음 펼침
-    if (S.arp && i % 2 === 1) this.note(mh(ch[(i >> 1) % 3] + 12), t, sl * 0.8, 'sine', 0.025);
-    // 은은한 바탕 화음
-    if (S.pad && i % 8 === 0) for (const n of ch) this.note(mh(n), t, sl * 8, 'sine', 0.018);
-    // 북
-    if (S.drums) {
-      if (i % 4 === 0) { const a = actx, o = a.createOscillator(), g = a.createGain(); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
-        g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15); o.connect(g); g.connect(this.out); o.start(t); o.stop(t + 0.2); }
-      if (i % 2 === 1) this.noise(t, 0.04, 0.03);
-      if (i % 8 === 4) this.noise(t, 0.12, 0.06);
+    if (!this.band) { this.band = new JumpMusic.Player(actx); this.out.gain.value = this.level(); }
+    const b = this.band, talk = !!(window.speechSynthesis && speechSynthesis.speaking);
+    if (talk !== !!this.hush) { this.hush = talk; this.vol(this.want); }
+    if (this.fresh) {
+      const [name, over] = this.cur === 'play' ? JumpMusic.PLANETS[this.planet % JumpMusic.PLANETS.length] : [this.cur];
+      b.start(name, this.cur === 'menu' ? {} : { tr: this.tr, sp: this.sp, over });
+      this.fresh = false;
     }
+    // 높이 올라갈수록 악기가 늘어난다
+    const heat = this.cur === 'play' ? 0.3 + curZone * 0.1 : this.cur === 'menu' ? 0.5 : 1;
+    b.tick(heat);
   },
 };
 // 브라우저는 사람이 화면을 누른 뒤에만 소리를 낼 수 있다
@@ -2521,7 +2485,7 @@ function startStage(s, fromCp) {
   stage = s; mode = save.mode;
   // 이전 캐릭터를 먼저 (로켓에서) 떼어 내고 한 번만 정리한 뒤 세계를 새로 만든다
   dropChar(); endBoss(); run = {}; pl.shield = false; pl.magnet = 0; pl.legFalls = 0; if (relay.on) relay.idx = Math.floor((fromCp || 0) / ZONE_LEN) % relay.order.length;
-  buildWorld(s); Music.tr = planet().key; Music.sp = planet().bpm;
+  buildWorld(s); Music.planet = s - 1; Music.tr = planet().key; Music.sp = planet().bpm; Music.cur = null;
   fxClear(); T = 0; birdHi = -9; elapsed = 0; falls = 0; monsMet = []; quiz = null; quizStats.n = 0; quizStats.first = 0; quizTurn = ri(0, 2);
   weather = 'clear'; effWeather = 'clear'; wTimer = s === 1 ? 25 : 15 + Math.random() * 8;
   pl.maxIdx = fromCp || 0; curZone = Math.min(9, Math.floor(pl.maxIdx / ZONE_LEN));
@@ -2674,8 +2638,8 @@ $('btn-start').onclick = () => { SFX.click(); relay.on = false; renderPreviews()
 const soundLabel = () => { $('btn-sound').textContent = save.sound ? '🔊 소리 켜짐' : '🔇 소리 꺼짐'; };
 $('btn-sound').onclick = () => { save.sound = !save.sound; persist(); soundLabel(); SFX.click(); };
 const musicLabel = () => document.querySelectorAll('.btn-music').forEach(b => b.textContent = save.music ? '🎵 음악 켜짐' : '🔇 음악 꺼짐');
-document.querySelectorAll('.btn-music').forEach(b => b.onclick = () => { save.music = !save.music; persist(); musicLabel(); if (save.music) { audio(); Music.next = 0; }
-  if (Music.out) { const g = Music.out.gain; g.cancelScheduledValues(actx.currentTime); g.setValueAtTime(save.music ? (Music.want ?? 1) : 0, actx.currentTime); }   // 끄면 바로 조용히
+document.querySelectorAll('.btn-music').forEach(b => b.onclick = () => { save.music = !save.music; persist(); musicLabel(); if (save.music) { audio(); }
+  if (Music.out) { const g = Music.out.gain; g.cancelScheduledValues(actx.currentTime); g.setValueAtTime(Music.level(), actx.currentTime); }   // 끄면 바로 조용히
   SFX.click(); });
 const mathSel = () => { document.querySelectorAll('[data-math]').forEach(b => b.classList.toggle('sel', b.dataset.math === save.math)); $('quiz-who').textContent = quizOn() ? (relay.on ? relay.order.map(k => `${CHARS[k].name} → ${LV_NAME[CHARS[k].lv || 'g6']} 문제`).join(' · ') : `지금 캐릭터: ${CHARS[save.char].name} → ${LV_NAME[quizLevel()]} 문제`) : '퀴즈 없이 점프만 해요'; };
 document.querySelectorAll('[data-math]').forEach(b => b.onclick = () => { SFX.click(); save.math = b.dataset.math; persist(); mathSel(); });
