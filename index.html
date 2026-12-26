@@ -298,6 +298,7 @@
   // 게임 파일을 다 못 받으면 안내를 보여 준다
   setTimeout(function () { if (!window.__gameLoaded) document.getElementById('netfail').style.display = 'block'; }, 8000);
 </script>
+<script src="https://thector0-art.github.io/playground/rank/score.js" async></script>
 <script src="three.bundle.min.js"></script>
 <script src="planets.js"></script>
 <script src="music.js"></script>
@@ -1260,6 +1261,7 @@ function dropChar() {
 // ================= 게임 상태 =================
 const inGame = () => ['play', 'pause', 'quiz', 'boss', 'pass'].includes(state);
 let state = 'boot';   // menu, play, pause, launch, clear
+let fromIdx = 0;   // 이번 판을 시작한 칸 (이어하기면 체크포인트)
 let stage = 1, T = 0, elapsed = 0, falls = 0, curZone = 0, ch = null;
 let mode = save.mode;
 let launchT = 0, rocketV = 0;
@@ -2494,7 +2496,7 @@ function startStage(s, fromCp) {
   buildWorld(s); Music.planet = s - 1; Music.tr = planet().key; Music.sp = planet().bpm; Music.cur = null;
   fxClear(); T = 0; birdHi = -9; elapsed = 0; falls = 0; monsMet = []; quiz = null; quizStats.n = 0; quizStats.first = 0; quizTurn = ri(0, 2);
   weather = 'clear'; effWeather = 'clear'; wTimer = s === 1 ? 25 : 15 + Math.random() * 8;
-  pl.maxIdx = fromCp || 0; curZone = Math.min(9, Math.floor(pl.maxIdx / ZONE_LEN));
+  pl.maxIdx = fromIdx = fromCp || 0; curZone = Math.min(9, Math.floor(pl.maxIdx / ZONE_LEN));
   for (const p of P) if (p.type === 'check' && p.i <= pl.maxIdx && p.i > 0) { p.reached = true; p.mesh.userData.flagMat.color.set(0x38b000); }
   // 이어하기: 체크포인트 아래에 사는 친구들은 이미 만난 것으로 (함께 따라옴)
   for (const M of mons) if (M.p.i < pl.maxIdx) { M.got = true; monsMet.push(M); }
@@ -2515,6 +2517,8 @@ function recordClear() {
   if (stage < STAGES) save.unlocked = Math.max(save.unlocked, stage + 1);
   addShard(20 + starsN * 10);
   save.resume = null; persist();
+  // 놀이터 등수판: 오른 칸, 행성 번호, 한 번에 맞힌 퀴즈, 빠르기(처음부터 했을 때만), 떨어진 횟수. 이어달리기는 여럿이라 빼요
+  if (!relay.on && window.PGRank) PGRank.add('jump', Math.max(10, (STEPS - fromIdx) * 10 + stage * 100 + quizStats.first * 50 + (fromIdx ? 0 : Math.max(0, 900 - elapsed)) - falls * 10), { kid: { 3: 'siwoo', 4: 'yeonwoo', 5: 'rinwoo' }[save.char] });
   return starsN;
 }
 function showClear() {
