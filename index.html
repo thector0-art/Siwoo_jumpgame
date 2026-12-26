@@ -197,7 +197,7 @@
 <div id="scr-mode" class="screen">
   <h2>모드를 골라요</h2>
   <div class="panel" style="max-width:640px">
-    <b>📚 퀴즈 (수학·영어·과학)</b> <small style="opacity:.9">— 10칸(체크포인트)마다 문제를 맞혀야 계속 갈 수 있어요. 난이도는 고른 캐릭터에 맞춰요 (시우·네모·픽셀·포포 초6 · 연우 7살 · 린우 6살)</small>
+    <b>📚 퀴즈 (수학·영어·과학)</b> <small style="opacity:.9">— 10칸(체크포인트)마다 문제를 맞혀야 계속 갈 수 있어요. 틀리면 다른 문제가 나와요. 난이도는 고른 캐릭터에 맞춰요 (시우·네모·픽셀·포포 초6 · 연우 7살 · 린우 6살)</small>
     <div class="mrow">
       <button class="mopt" data-math="off">끄기</button>
       <button class="mopt" data-math="on">📚 켜기</button>
@@ -2283,9 +2283,12 @@ function bankQuiz(subj, lv) {
   const b = pickOne(cand); bankUsed.add(b);
   return { q: b.q, pic: b.pic || '', ans: b.a, ch: shuffle([b.a, ...b.w]), en: b.en && b.en.replace(/\.\.\./g, ' blank ') };
 }
-function makeQuiz() {
-  const lv = quizLevel(), subj = SUBJ[quizTurn++ % 3];
-  const q = subj === 'math' ? (lv === 'g6' ? quizG6() : lv === 'k7' ? quizK7() : quizK6()) : bankQuiz(subj, lv);
+const quizKey = q => [q.q, q.pic || '', q.ans].join('|');
+// prev: 방금 틀린 문제. 같은 과목, 같은 난이도의 다른 문제를 낸다
+function makeQuiz(prev) {
+  const lv = quizLevel(), subj = prev ? prev.subj : SUBJ[quizTurn++ % 3]; let q, n = 0;
+  do q = subj === 'math' ? (lv === 'g6' ? quizG6() : lv === 'k7' ? quizK7() : quizK6()) : bankQuiz(subj, lv);
+  while (prev && quizKey(q) === quizKey(prev) && ++n < 30);
   q.subj = subj; q.lv = lv; return q;
 }
 // 문제 읽어 주기 (글을 못 읽는 동생들을 위해)
@@ -2355,16 +2358,23 @@ function speakQuiz(q) {
   }
   speakList(items, () => state === 'quiz' && quiz === q && !q.done);
 }
+// 틀렸을 때: 정답을 알려 주고 다른 문제가 나온다고 말한다
+function speakMiss(q) {
+  const a = koSay(q.ans).trim(), items = [['아깝다!', 'ko-KR', 0.9]];
+  if (/[0-9A-Za-z가-힣]/.test(a)) items.push(['정답은', 'ko-KR', 0.9], isLatin(a) ? [a, 'en-US', 0.8] : [a, 'ko-KR', 0.9]);
+  items.push(['다른 문제를 풀어 봐요!', 'ko-KR', 0.9]);
+  speakList(items, () => state === 'quiz' && quiz === q);
+}
 const stopSpeak = () => { if (canSpeak) { speakGen++; clearTimeout(speakTimer); speechSynthesis.cancel(); } };
 
 let quiz = null; const quizStats = { n: 0, first: 0 };
-function openQuiz(p, cb) {
+function openQuiz(p, cb, prev) {   // prev: 틀려서 다른 문제로 바꿀 때 방금 문제
   state = 'quiz'; setTouch(false); for (const k in keys) keys[k] = false; pl.jumpBuf = 0;
-  const q = makeQuiz();
-  q.ans = String(q.ans); q.ch = q.ch.map(String); q.tries = 0; q.p = p; q.cb = cb; q.done = false; quiz = q;
-  quizStats.n++;
+  const q = makeQuiz(prev);
+  q.ans = String(q.ans); q.ch = q.ch.map(String); q.tries = prev ? prev.tries : 0; q.p = p; q.cb = cb; q.done = false; quiz = q;
+  if (!prev) quizStats.n++;
   $('quiz-head').textContent = `${SUBJ_NAME[q.subj]} 퀴즈 · ${LV_NAME[q.lv]} 문제 ${cb ? '⭐ 별 던지기!' : `(${p.i}칸)`}`;
-  $('quiz-q').innerHTML = q.q; $('quiz-pic').textContent = q.pic || ''; $('quiz-msg').textContent = '';
+  $('quiz-q').innerHTML = q.q; $('quiz-pic').textContent = q.pic || ''; $('quiz-msg').textContent = prev ? '다른 문제예요. 맞히면 갈 수 있어요! 💪' : '';
   const box = $('quiz-ch'); box.innerHTML = '';
   box.style.gridTemplateColumns = q.ch.length === 3 ? '1fr 1fr 1fr' : '1fr 1fr';
   q.ch.forEach((c, k) => {
@@ -2388,8 +2398,12 @@ function answerQuiz(btn, val) {
     $('quiz-msg').textContent = pickOne(['정답! 🎉', '딩동댕! 최고예요! 👍', '맞았어요! 🌟']) + ` ⭐ +${gift}`;
     setTimeout(() => closeQuiz(q), 900);
   } else {
-    q.tries++; btn.classList.add('no'); SFX.wrong();
-    $('quiz-msg').textContent = pickOne(['다시 생각해 봐요! 🤔', '아깝다! 한 번 더! 💪', '천천히 다시 풀어 봐요 🙂']);
+    // 틀리면 정답을 보여 준 뒤, 같은 난이도의 다른 문제로 바꾼다 (맞혀야 넘어감)
+    q.tries++; q.done = true; btn.classList.add('no'); SFX.wrong(); stopSpeak();
+    const k = q.ch.indexOf(q.ans); if (k >= 0) $('quiz-ch').children[k].classList.add('yes');
+    $('quiz-msg').textContent = '아깝다! 초록색이 정답이에요. 다른 문제가 나와요!';
+    if (q.lv !== 'g6') speakMiss(q);
+    setTimeout(() => { if (state === 'quiz' && quiz === q) openQuiz(q.p, q.cb, q); }, q.lv === 'g6' ? 2600 : 4200);
   }
 }
 function closeQuiz(q) {
