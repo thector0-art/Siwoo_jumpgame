@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
+<script src="https://thector0-art.github.io/playground/play/play.js" data-game="jump"></script><!-- 놀이 기록 (놀이터 play 폴더) -->
 <script src="https://thector0-art.github.io/playground/voice/voice.js" data-game="jump quiz quiz6"></script><!-- 캐릭터 목소리 (놀이터 voice 폴더). 없으면 기기 음성 -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
@@ -2393,14 +2394,14 @@ function answerQuiz(btn, val) {
   const q = quiz;
   if (state !== 'quiz' || !q || q.done || btn.classList.contains('no')) return;
   if (val === q.ans) {
-    q.done = true; btn.classList.add('yes'); SFX.right(); stopSpeak();
+    window.PGPlay?.quiz(true, q.subj); q.done = true; btn.classList.add('yes'); SFX.right(); stopSpeak();
     if (q.tries === 0) quizStats.first++;
     const gift = q.tries === 0 ? 10 : 3; addShard(gift);   // 한 번에 맞히면 별조각을 더 준다
     $('quiz-msg').textContent = pickOne(['정답! 🎉', '딩동댕! 최고예요! 👍', '맞았어요! 🌟']) + ` ⭐ +${gift}`;
     setTimeout(() => closeQuiz(q), 900);
   } else {
     // 틀리면 정답을 보여 준 뒤, 같은 난이도의 다른 문제로 바꾼다 (맞혀야 넘어감)
-    q.tries++; q.done = true; btn.classList.add('no'); SFX.wrong(); stopSpeak();
+    window.PGPlay?.quiz(false, q.subj); q.tries++; q.done = true; btn.classList.add('no'); SFX.wrong(); stopSpeak();
     const k = q.ch.indexOf(q.ans); if (k >= 0) $('quiz-ch').children[k].classList.add('yes');
     $('quiz-msg').textContent = '아깝다! 초록색이 정답이에요. 다른 문제가 나와요!';
     if (q.lv !== 'g6') speakMiss(q);
@@ -2463,7 +2464,7 @@ function renderPreviews() {
     const c = CHARS[k];
     const b = document.createElement('button'); b.className = 'card' + (save.char === k ? ' sel' : '');
     b.innerHTML = `<img src="${urls[k]}" alt=""><b>${c.name}</b><small>${c.desc}<br>⭐ 별조각 ${kidOf(k).sh}</small>`;
-    b.onclick = () => { SFX.click(); save.char = k; persist(); mathSel(); show('mode'); };
+    b.onclick = () => { SFX.click(); save.char = k; window.PGPlay?.who({ 3: 'siwoo', 4: 'yeonwoo', 5: 'rinwoo' }[k]); persist(); mathSel(); show('mode'); };
     box.appendChild(b);
   });
 }
